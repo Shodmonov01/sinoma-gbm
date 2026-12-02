@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SINOMA GBM</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f1;color:#192b23;font:16px system-ui,sans-serif}header{background:#193b2d;color:white;padding:18px max(16px,calc((100% - 1000px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px}main{max-width:1032px;margin:auto;padding:16px}section,details{background:white;border:1px solid #dce6df;border-radius:14px;padding:16px;margin-bottom:16px}h1,h2{margin:0 0 14px}h2{font-size:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.metric{background:#eef5ee;padding:12px;border-radius:8px}.metric strong{display:block;font-size:22px}label{display:grid;gap:5px}input,select,textarea,button{font:inherit;padding:8px;border-radius:7px;border:1px solid #9bab9d;min-width:0}button{background:#23583e;color:white;cursor:pointer}button+button{margin-inline-start:8px}input,select,textarea{width:100%}header select{width:auto}summary{cursor:pointer}dt{font-weight:600}dd{margin:0 0 8px;overflow-wrap:anywhere}#notice{min-height:1.5em}fieldset{border:0;padding:0;margin:12px 0}fieldset[hidden]{display:none}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+</style>
+<header><strong>SINOMA GBM</strong><select id="language" aria-label="Language"><option value="0">Русский</option><option value="1">O‘zbekcha</option><option value="2">中文</option></select></header>
+<main><p id="notice" role="status"></p><div id="app"></div></main>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="module" src="/main.js"></script>
