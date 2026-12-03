@@ -1,10 +1,37 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SINOMA GBM</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f5f1;color:#192b23;font:16px system-ui,sans-serif}header{background:#193b2d;color:white;padding:18px max(16px,calc((100% - 1000px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px}main{max-width:1032px;margin:auto;padding:16px}section,details{background:white;border:1px solid #dce6df;border-radius:14px;padding:16px;margin-bottom:16px}h1,h2{margin:0 0 14px}h2{font-size:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.metric{background:#eef5ee;padding:12px;border-radius:8px}.metric strong{display:block;font-size:22px}label{display:grid;gap:5px}input,select,textarea,button{font:inherit;padding:8px;border-radius:7px;border:1px solid #9bab9d;min-width:0}button{background:#23583e;color:white;cursor:pointer}button+button{margin-inline-start:8px}input,select,textarea{width:100%}header select{width:auto}summary{cursor:pointer}dt{font-weight:600}dd{margin:0 0 8px;overflow-wrap:anywhere}#notice{min-height:1.5em}fieldset{border:0;padding:0;margin:12px 0}fieldset[hidden]{display:none}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+:root {
+  --screen-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
+  --screen-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+  --screen-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+  --screen-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+}
+html.telegram-fullscreen {
+  --telegram-top: var(--tg-content-safe-area-inset-top, 0px);
+  --telegram-right: var(--tg-content-safe-area-inset-right, 0px);
+  --telegram-bottom: var(--tg-content-safe-area-inset-bottom, 0px);
+  --telegram-left: var(--tg-content-safe-area-inset-left, 0px);
+}
+body { min-height: 100dvh; }
+header {
+  padding-top: calc(14px + var(--screen-top) + var(--telegram-top, 0px));
+  padding-right: max(calc(16px + var(--screen-right) + var(--telegram-right, 0px)), calc((100% - 1000px) / 2));
+  padding-left: max(calc(16px + var(--screen-left) + var(--telegram-left, 0px)), calc((100% - 1000px) / 2));
+}
+main {
+  padding-right: calc(16px + var(--screen-right) + var(--telegram-right, 0px));
+  padding-bottom: calc(16px + var(--screen-bottom) + var(--telegram-bottom, 0px));
+  padding-left: calc(16px + var(--screen-left) + var(--telegram-left, 0px));
+}
+#notice:empty { display: none; }
+@media (pointer: coarse) {
+  button, input, select { min-height: 44px; }
+}
 </style>
 <header><strong>SINOMA GBM</strong><select id="language" aria-label="Language"><option value="0">Русский</option><option value="1">O‘zbekcha</option><option value="2">中文</option></select></header>
 <main><p id="notice" role="status"></p><div id="app"></div></main>

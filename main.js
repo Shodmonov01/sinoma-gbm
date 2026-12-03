@@ -242,5 +242,26 @@ language.onchange = () => {
   if (state) render(); else renderLogin();
 };
 document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
-window.Telegram?.WebApp?.ready();
+function initializeTelegram(webApp) {
+  if (!webApp) return;
+  webApp.ready();
+  if (!webApp.initData) return;
+  webApp.expand();
+  if (!webApp.isVersionAtLeast("8.0") || typeof webApp.requestFullscreen !== "function") return;
+
+  const syncFullscreen = () => {
+    document.documentElement.classList.toggle("telegram-fullscreen", webApp.isFullscreen);
+  };
+  webApp.onEvent("fullscreenChanged", syncFullscreen);
+  webApp.onEvent("fullscreenFailed", syncFullscreen);
+  syncFullscreen();
+  if (!webApp.isFullscreen) {
+    try {
+      webApp.requestFullscreen();
+    } catch {
+      syncFullscreen();
+    }
+  }
+}
+initializeTelegram(window.Telegram?.WebApp);
 load(true);
