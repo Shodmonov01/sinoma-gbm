@@ -52,7 +52,9 @@ def connect(demo=False):
 
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
             if demo:
-                connection.execute("SET search_path TO sinoma_demo")
+                connection.execute("SET LOCAL search_path TO sinoma_demo")
+            else:
+                connection.execute("SET LOCAL search_path TO public")
             yield Postgres(connection)
         return
     db = sqlite3.connect(DB + ".demo.db" if demo else DB, timeout=10)
@@ -218,7 +220,6 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("data")
             with connect(demo) as db:
                 result = self.api(db, path, post, data, demo)
-                db.commit()
             self.reply(*result)
         except (ValueError, TypeError, KeyError, OverflowError) as error:
             self.reply({"error": str(error)}, 400)
