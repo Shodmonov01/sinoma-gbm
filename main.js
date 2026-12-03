@@ -20,6 +20,7 @@ const words = {
   distance_km: ["Точное расстояние, км", "Aniq masofa, km", "实际距离，公里"],
   telegram: ["Текст для Telegram", "Telegram uchun matn", "Telegram 消息"],
   copy: ["Копировать", "Nusxalash", "复制"], copied: ["Текст скопирован", "Matn nusxalandi", "已复制"],
+  copy_manual: ["Текст выделен. Скопируйте его вручную.", "Matn belgilandi. Uni qo‘lda nusxalang.", "文本已选中，请手动复制。"],
   add_client: ["Добавить клиента", "Mijoz qo‘shish", "添加客户"],
   pick_client: ["Выбрать из списка", "Ro‘yxatdan tanlash", "从列表选择"],
   save_client: ["Клиент появится в списке после отправки заявки.", "Buyurtma yuborilgach, mijoz ro‘yxatga qo‘shiladi.", "提交订单后，客户将加入列表。"],
@@ -99,10 +100,10 @@ async function api(path, data) {
 }
 const init = () => window.Telegram?.WebApp?.initData || "";
 function fail(error) { notice.textContent = t("error") + " (" + error.message + ")"; }
-async function load(auto = false) {
+async function load(auto = false, preserve = false) {
   try {
     state = await api("state");
-    render();
+    render(preserve);
   } catch (error) {
     if (error.status !== 401) return fail(error);
     state = null;
@@ -123,29 +124,37 @@ function renderLogin() {
     } catch (error) { fail(error); }
   };
 }
-function render() {
+function render(preserve = false) {
+  const previous = document.querySelector("#order");
+  const draft = preserve && previous ? Array.from(previous.elements)
+    .filter(control => control.name && !control.readOnly)
+    .map(control => [control.closest("fieldset[id]")?.id, control.name,
+      control.multiple ? Array.from(control.selectedOptions, option => option.value) : control.value]) : [];
+  const addingClient = !document.querySelector("#manual-company")?.hidden;
+  const opened = new Set(Array.from(app.querySelectorAll("details[open]"), detail => detail.dataset.order));
   const {user, orders, dashboard} = state;
-  const plants = user.plant ? [user.plant] : [1, 2];
+  const plants = user.plant || demo ? [user.plant || 1] : [1, 2];
   const metric = (label, value) => `<div class="metric">${esc(label)}<strong>${esc(value)}</strong></div>`;
   app.innerHTML = `<div class="toolbar"><strong>${esc(user.name)}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
     <h1>${t("title")}</h1><section><h2>${t("days")}</h2><div class="grid">${Object.entries(dashboard.days).map(([day,count]) => metric(day,count)).join("")}</div></section>
     <section><h2>${t("tomorrow")}</h2><div class="grid">${plants.flatMap(p => ["accepted","rejected","pending"].map(s => metric(`${t("plant")} ${p} · ${t(s)}`, (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString() + " m³"))).join("")}</div></section>
     ${user.role === "manager" ? formMarkup() : ""}
-    ${orders.length ? orders.map(row => `<details><summary>${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.data.company)} · ${t(row.status)}</summary>
+    ${orders.length ? orders.map(row => `<details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary>${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.data.company)} · ${t(row.status)}</summary>
       <dl>${Object.entries(row.data).filter(([, v]) => v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
       <label>${t("telegram")}<textarea rows="5" readonly>${esc(telegramText(row))}</textarea></label>
       <p><button type="button" data-copy>${t("copy")}</button></p>
       ${user.role === "plant" && row.status === "pending" ? `<button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button>` : ""}</details>`).join("") : `<p>${t("empty")}</p>`}`;
-  document.querySelector("#refresh").onclick = () => load();
+  document.querySelector("#refresh").onclick = () => load(false, true);
   document.querySelector("#logout").onclick = async () => {
-    try { await api("logout", {}); await load(); } catch (error) { fail(error); }
+    try { await api("logout", {}); notice.textContent = ""; await load(); } catch (error) { fail(error); }
   };
   for (const button of app.querySelectorAll("[data-status]")) {
     button.onclick = async () => {
-      button.disabled = true;
+      const actions = button.closest("details").querySelectorAll("[data-status]");
+      actions.forEach(action => { action.disabled = true; });
       try { await api("status", button.dataset); await load(); }
-      catch (error) { fail(error); button.disabled = false; }
+      catch (error) { fail(error); actions.forEach(action => { action.disabled = false; }); }
     };
   }
   for (const button of app.querySelectorAll("[data-copy]")) {
@@ -153,14 +162,29 @@ function render() {
       const textarea = button.closest("details").querySelector("textarea");
       try {
         await navigator.clipboard.writeText(textarea.value);
-        notice.textContent = t("copied");
+        button.textContent = t("copied");
       } catch {
         textarea.focus();
         textarea.select();
+        button.textContent = t("copy_manual");
       }
     };
   }
-  if (user.role === "manager") bindForm();
+  if (user.role === "manager") {
+    bindForm();
+    if (draft.length && addingClient) document.querySelector("#client-mode").onclick(false);
+    for (const [group, name, value] of draft) {
+      const container = group ? document.getElementById(group) : document.querySelector("#order");
+      const control = container.querySelector(`[name="${CSS.escape(name)}"]`);
+      if (Array.isArray(value)) {
+        for (const option of control.options) option.selected = value.includes(option.value);
+      } else {
+        control.value = value;
+      }
+      if (name === "search") control.oninput();
+      else if (control.onchange) control.onchange();
+    }
+  }
 }
 function formMarkup() {
   const {catalog, today, user} = state;
@@ -190,12 +214,12 @@ function bindForm() {
   const pump = document.querySelector("#pump");
   const toggle = (section, enabled) => { section.hidden = section.disabled = !enabled; };
   const clientMode = document.querySelector("#client-mode");
-  clientMode.onclick = () => {
+  clientMode.onclick = (event) => {
     const adding = manual.hidden;
     toggle(lookup, !adding);
     toggle(manual, adding);
     clientMode.textContent = t(adding ? "pick_client" : "add_client");
-    (adding ? manual : lookup).querySelector("input").focus();
+    if (event !== false) (adding ? manual : lookup).querySelector("input").focus();
   };
   form.elements.method.onchange = () => toggle(pump, form.elements.method.value === "pump");
   const company = lookup.querySelector('[name="company"]');
@@ -242,7 +266,7 @@ function bindForm() {
 language.onchange = () => {
   localStorage.setItem("language", language.value);
   document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
-  if (state) render(); else renderLogin();
+  if (state) render(true); else renderLogin();
 };
 document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
 function initializeTelegram(webApp) {
