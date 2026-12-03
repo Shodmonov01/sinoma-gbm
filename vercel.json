@@ -1,0 +1,11 @@
+{
+  "framework": null,
+  "buildCommand": "mkdir -p public && cp index.html main.js public/",
+  "outputDirectory": "public",
+  "rewrites": [
+    {"source": "/api/:path", "destination": "/api/index?endpoint=:path"}
+  ],
+  "functions": {
+    "api/index.py": {"includeFiles": "catalog.json"}
+  }
+}
