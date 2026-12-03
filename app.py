@@ -67,6 +67,8 @@ def initialize():
         CREATE UNIQUE INDEX IF NOT EXISTS one_plant_account ON users(plant) WHERE role='plant';
         CREATE TABLE IF NOT EXISTS invites(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS customers(inn TEXT PRIMARY KEY, name TEXT NOT NULL, projects TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS product_catalog(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS orders(number TEXT PRIMARY KEY, manager INTEGER NOT NULL,
             plant INTEGER NOT NULL, delivery TEXT NOT NULL, volume REAL NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending', data TEXT NOT NULL);
@@ -96,7 +98,13 @@ def required(data, key):
     return value.strip()
 
 
+def products(db):
+    row = db.execute("SELECT data FROM product_catalog WHERE id=1").fetchone()
+    return {**CATALOG, **(json.loads(row["data"]) if row else {})}
+
+
 def order(db, user, data):
+    catalog = products(db)
     plant = int(data["plant"])
     if plant not in (1, 2):
         raise ValueError("plant")
@@ -111,30 +119,24 @@ def order(db, user, data):
         raise ValueError("volume")
     datetime.strptime(required(data, "first_truck"), "%H:%M")
     for field in ("grade", "distance"):
-        if data[field] not in CATALOG[field]:
+        if data[field] not in catalog[field]:
             raise ValueError(field)
     if data.get("distance_km") not in ("", None):
         distance_km = float(data["distance_km"])
         if not math.isfinite(distance_km) or distance_km < 0:
             raise ValueError("distance_km")
         data["distance_km"] = distance_km
-    if data.get("additive") and data["additive"] not in CATALOG["additive"]:
+    if data.get("additive") and data["additive"] not in catalog["additive"]:
         raise ValueError("additive")
     special = data.get("special", [])
-    if not isinstance(special, list) or any(v not in CATALOG["special"] for v in special):
+    if not isinstance(special, list) or any(v not in catalog["special"] for v in special):
         raise ValueError("special")
-    if data["contract"] == "yes":
-        matched = next((c for c in CATALOG["companies"] if c["inn"] == data["inn"]), None)
-        if not matched or data["project"] not in matched["projects"]:
-            raise ValueError("project")
-        data["company"] = matched["name"]
-    elif data["contract"] == "no":
-        for field in ("company", "inn", "project"):
-            required(data, field)
-    else:
+    if data["contract"] not in ("yes", "no"):
         raise ValueError("contract")
+    inn = required(data, "inn")
+    project = required(data, "project")
     if data["method"] == "pump":
-        if data["boom"] not in CATALOG["boom"] or data["pump_provider"] not in ("client", "plant"):
+        if data["boom"] not in catalog["boom"] or data["pump_provider"] not in ("client", "plant"):
             raise ValueError("boom")
         datetime.strptime(required(data, "pump_time"), "%H:%M")
     elif data["method"] != "manual":
@@ -148,6 +150,18 @@ def order(db, user, data):
             raise ValueError("location")
     data["manager"] = user["name"]
     db.execute("BEGIN IMMEDIATE")
+    customer = db.execute("SELECT name, projects FROM customers WHERE inn=?", (inn,)).fetchone()
+    if customer:
+        data["company"] = customer["name"]
+        projects = json.loads(customer["projects"])
+        if project not in projects:
+            db.execute("UPDATE customers SET projects=? WHERE inn=?",
+                       (json.dumps([*projects, project], ensure_ascii=False), inn))
+    else:
+        data["company"] = required(data, "company")
+        db.execute("INSERT INTO customers VALUES (?,?,?)",
+                   (inn, data["company"], json.dumps([project], ensure_ascii=False)))
+    data.update(inn=inn, project=project)
     suffix = f"-{request_date:%y-%m-%d}-{plant}"
     sequence = db.execute("SELECT COUNT(*) AS total FROM orders WHERE number LIKE ?", ("%" + suffix,)).fetchone()["total"] + 1
     number = f"F{sequence:03d}{suffix}"
@@ -246,8 +260,15 @@ class Handler(BaseHTTPRequestHandler):
                 if row["delivery"] == days[0]:
                     key = f'{row["plant"]}:{row["status"]}'
                     dashboard["tomorrow"][key] = dashboard["tomorrow"].get(key, 0) + row["volume"]
+            catalog = {}
+            if role == "manager":
+                catalog = products(db)
+                catalog["companies"] = [
+                    dict(customer, projects=json.loads(customer["projects"]))
+                    for customer in db.execute("SELECT * FROM customers ORDER BY LOWER(name), inn")
+                ]
             return dict(user={k: user[k] for k in ("role", "plant", "name")}, orders=orders,
-                        dashboard=dashboard, today=today.isoformat(), catalog=CATALOG if role == "manager" else {}), 200
+                        dashboard=dashboard, today=today.isoformat(), catalog=catalog), 200
         if post and path == "/api/orders" and role == "manager":
             return order(db, user, data), 201
         if post and path == "/api/status" and role == "plant":

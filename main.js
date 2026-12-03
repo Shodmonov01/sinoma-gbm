@@ -19,6 +19,9 @@ const words = {
   distance_km: ["Точное расстояние, км", "Aniq masofa, km", "实际距离，公里"],
   telegram: ["Текст для Telegram", "Telegram uchun matn", "Telegram 消息"],
   copy: ["Копировать", "Nusxalash", "复制"], copied: ["Текст скопирован", "Matn nusxalandi", "已复制"],
+  add_client: ["Добавить клиента", "Mijoz qo‘shish", "添加客户"],
+  pick_client: ["Выбрать из списка", "Ro‘yxatdan tanlash", "从列表选择"],
+  save_client: ["Клиент появится в списке после отправки заявки.", "Buyurtma yuborilgach, mijoz ro‘yxatga qo‘shiladi.", "提交订单后，客户将加入列表。"],
   map: ["Открыть на карте", "Xaritada ochish", "在地图中打开"],
   lat: ["Широта", "Kenglik", "纬度"], lon: ["Долгота", "Uzunlik", "经度"],
   geo: ["Моё местоположение", "Joylashuvim", "我的位置"],
@@ -158,13 +161,17 @@ function render() {
 }
 function formMarkup() {
   const {catalog, today, user} = state;
+  const productOptions = key => catalog[key].map(value => [
+    value, Number(language.value) === 2 ? catalog.zh?.[key]?.[value] || value : value,
+  ]);
   return `<section><h2>${t("create")}</h2><form id="order">
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["yes","no"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
     ${field("manager","text",`disabled value="${esc(user.name)}"`)}</div>
-    <fieldset id="lookup" class="grid" hidden disabled>${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${select("project", [])}</fieldset>
-    <fieldset id="manual-company" class="grid">${field("company")}${field("inn")}${field("project")}</fieldset>
-    <div class="grid">${field("address")}${select("grade",catalog.grade)}${select("special",catalog.special,"multiple")}${select("additive",catalog.additive,"")}
+    <fieldset id="lookup" class="grid">${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}<datalist id="client-projects"></datalist></fieldset>
+    <fieldset id="manual-company" class="grid" hidden disabled>${field("company")}${field("inn","text",'required inputmode="numeric"')}${field("project")}<small>${t("save_client")}</small></fieldset>
+    <p><button type="button" id="client-mode">${t("add_client")}</button></p>
+    <div class="grid">${field("address")}${select("grade",productOptions("grade"))}${select("special",productOptions("special"),"multiple")}${select("additive",productOptions("additive"),"")}
     ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset>
     <div class="grid">${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}${select("distance",catalog.distance)}
@@ -179,20 +186,26 @@ function bindForm() {
   const manual = document.querySelector("#manual-company");
   const pump = document.querySelector("#pump");
   const toggle = (section, enabled) => { section.hidden = section.disabled = !enabled; };
-  form.elements.contract.onchange = () => {
-    const exists = form.elements.contract.value === "yes";
-    toggle(lookup, exists);
-    toggle(manual, !exists);
+  const clientMode = document.querySelector("#client-mode");
+  clientMode.onclick = () => {
+    const adding = manual.hidden;
+    toggle(lookup, !adding);
+    toggle(manual, adding);
+    clientMode.textContent = t(adding ? "pick_client" : "add_client");
+    (adding ? manual : lookup).querySelector("input").focus();
   };
   form.elements.method.onchange = () => toggle(pump, form.elements.method.value === "pump");
   const company = lookup.querySelector('[name="company"]');
   const inn = lookup.querySelector('[name="inn"]');
   const project = lookup.querySelector('[name="project"]');
+  const projectList = document.querySelector("#client-projects");
   const search = lookup.querySelector('[name="search"]');
   company.onchange = () => {
     const selected = state.catalog.companies.find(item => item.inn === company.value);
     inn.value = selected?.inn || "";
-    project.innerHTML = option("", "—") + (selected?.projects || []).map(v => option(v)).join("");
+    const projects = selected?.projects || [];
+    projectList.innerHTML = projects.map(v => option(v)).join("");
+    project.value = projects.length === 1 ? projects[0] : "";
   };
   search.oninput = () => {
     const query = search.value.trim().toLowerCase();
