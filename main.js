@@ -1,4 +1,5 @@
 const words = {
+  password: ["Демо-пароль", "Demo parol", "演示密码"],
   title: ["Заявки на бетон", "Beton buyurtmalari", "混凝土订单"],
   login: ["Войти", "Kirish", "登录"], invite: ["Код приглашения", "Taklif kodi", "邀请码"],
   logout: ["Выйти", "Chiqish", "退出"], create: ["Новая заявка", "Yangi buyurtma", "新订单"],
@@ -37,6 +38,8 @@ const words = {
 };
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
+const demo = new URLSearchParams(location.search).get("demo") === "1";
+if (demo) document.querySelector("header strong").textContent += " · DEMO";
 const language = document.querySelector("#language");
 language.value = localStorage.getItem("language") || "0";
 let state;
@@ -87,7 +90,7 @@ function telegramText(row) {
 }
 
 async function api(path, data) {
-  const response = await fetch("/api/" + path, data === undefined ? {} : {
+  const response = await fetch("/api/" + (demo ? "demo-" : "") + path, data === undefined ? {} : {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
   });
   const result = await response.json();
@@ -103,18 +106,18 @@ async function load(auto = false) {
   } catch (error) {
     if (error.status !== 401) return fail(error);
     state = null;
-    if (auto && init()) {
+    if (!demo && auto && init()) {
       try { await api("login", {init: init(), invite: ""}); return load(); } catch {}
     }
     renderLogin();
   }
 }
 function renderLogin() {
-  app.innerHTML = `<section><h1>${t("title")}</h1><form class="grid">${field("invite")}<button>${t("login")}</button></form></section>`;
+  app.innerHTML = `<section><h1>${t("title")}</h1><form class="grid">${field(demo ? "password" : "invite", demo ? "password" : "text", 'required autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form></section>`;
   app.querySelector("form").onsubmit = async event => {
     event.preventDefault();
     try {
-      await api("login", {init: init(), invite: event.currentTarget.elements.invite.value});
+      await api("login", {init: demo ? "" : init(), invite: event.currentTarget.elements[demo ? "password" : "invite"].value});
       notice.textContent = "";
       await load();
     } catch (error) { fail(error); }
@@ -165,7 +168,7 @@ function formMarkup() {
     value, Number(language.value) === 2 ? catalog.zh?.[key]?.[value] || value : value,
   ]);
   return `<section><h2>${t("create")}</h2><form id="order">
-    <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["yes","no"])}
+    <div class="grid">${demo ? '<input type="hidden" name="plant" value="1">' : select("plant", [[1,1],[2,2]])}${select("contract", ["yes","no"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
     ${field("manager","text",`disabled value="${esc(user.name)}"`)}</div>
     <fieldset id="lookup" class="grid">${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}<datalist id="client-projects"></datalist></fieldset>

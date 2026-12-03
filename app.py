@@ -22,6 +22,9 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 SECURE = os.getenv("SINOMA_SECURE_COOKIE", "1") == "1"
 CATALOG = json.loads(Path(os.getenv("SINOMA_CATALOG", ROOT / "catalog.json")).read_text())
 ROLES = {"manager", "plant", "lead"}
+DEMO_USERS = {"manager1": ("Менеджер 1", "manager", None),
+              "owner": ("Owner", "lead", None),
+              "dispatcher": ("Диспетчер", "plant", 1)}
 
 
 class Postgres:
@@ -42,15 +45,17 @@ class Postgres:
 
 
 @contextmanager
-def connect():
+def connect(demo=False):
     if DATABASE_URL:
         import psycopg
         from psycopg.rows import dict_row
 
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
+            if demo:
+                connection.execute("SET search_path TO sinoma_demo")
             yield Postgres(connection)
         return
-    db = sqlite3.connect(DB, timeout=10)
+    db = sqlite3.connect(DB + ".demo.db" if demo else DB, timeout=10)
     db.row_factory = sqlite3.Row
     try:
         with db:
@@ -59,8 +64,12 @@ def connect():
         db.close()
 
 
-def initialize():
-    with connect() as db:
+def initialize(demo=False):
+    if demo and DATABASE_URL:
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE SCHEMA IF NOT EXISTS sinoma_demo")
+    with connect(demo) as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
             role TEXT NOT NULL, plant INTEGER, telegram TEXT UNIQUE);
@@ -191,6 +200,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self, post):
         path = urlsplit(self.path).path
+        demo = path.startswith("/api/demo-")
+        if demo:
+            path = "/api/" + path.removeprefix("/api/demo-")
         static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript")}
         if not post and path in static:
             file, mime = static[path]
@@ -204,15 +216,25 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size)) if post else {}
             if not isinstance(data, dict):
                 raise ValueError("data")
-            with connect() as db:
-                result = self.api(db, path, post, data)
+            with connect(demo) as db:
+                result = self.api(db, path, post, data, demo)
                 db.commit()
             self.reply(*result)
         except (ValueError, TypeError, KeyError, OverflowError) as error:
             self.reply({"error": str(error)}, 400)
 
-    def api(self, db, path, post, data):
-        if post and path == "/api/login":
+    def api(self, db, path, post, data, demo=False):
+        cookie_name = "demo_session" if demo else "session"
+        if post and path == "/api/login" and demo:
+            entry = DEMO_USERS.get(required(data, "invite").lower())
+            if not entry:
+                return {"error": "auth"}, 403
+            name, role, plant = entry
+            db.execute("BEGIN IMMEDIATE")
+            user = db.execute("SELECT id FROM users WHERE role=?", (role,)).fetchone()
+            if not user:
+                user = db.execute("INSERT INTO users(name,role,plant) VALUES (?,?,?) RETURNING id", entry).fetchone()
+        elif post and path == "/api/login":
             raw = data.get("init", "")
             if not isinstance(raw, str):
                 raise ValueError("auth")
@@ -229,21 +251,22 @@ class Handler(BaseHTTPRequestHandler):
                         return {"error": "auth"}, 403
                     db.execute("UPDATE users SET telegram=? WHERE id=?", (identity, user["id"]))
                 db.execute("DELETE FROM invites WHERE token=?", (invite,))
+        if post and path == "/api/login":
             session = secrets.token_urlsafe(32)
-            max_age = 90 * 86400
+            max_age = 86400 if demo else 90 * 86400
             db.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))
             db.execute("INSERT INTO sessions VALUES (?,?,?)", (digest(session), user["id"], int(time.time()) + max_age))
-            cookie = f"session={session}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax"
+            cookie = f"{cookie_name}={session}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax"
             return {"ok": True}, 200, cookie + ("; Secure" if SECURE else "")
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
-        token = cookie.get("session")
+        token = cookie.get(cookie_name)
         user = db.execute("SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?",
                           (digest(token.value), int(time.time()))).fetchone() if token else None
         if not user:
             return {"error": "auth"}, 401
         if post and path == "/api/logout":
             db.execute("DELETE FROM sessions WHERE token=?", (digest(token.value),))
-            return {"ok": True}, 200, "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + ("; Secure" if SECURE else "")
+            return {"ok": True}, 200, f"{cookie_name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + ("; Secure" if SECURE else "")
         role = user["role"]
         if not post and path == "/api/state":
             where, args = {"manager": ("WHERE manager=?", (user["id"],)),
@@ -270,6 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             return dict(user={k: user[k] for k in ("role", "plant", "name")}, orders=orders,
                         dashboard=dashboard, today=today.isoformat(), catalog=catalog), 200
         if post and path == "/api/orders" and role == "manager":
+            if demo and str(data.get("plant")) != "1":
+                return {"error": "plant"}, 400
             return order(db, user, data), 201
         if post and path == "/api/status" and role == "plant":
             if data.get("status") not in ("accepted", "rejected"):
@@ -302,4 +327,5 @@ if __name__ == "__main__":
             db.execute("INSERT INTO invites VALUES (?,?)", (digest(code), user_id))
         print(code)
     else:
+        initialize(demo=True)
         ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
