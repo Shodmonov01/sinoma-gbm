@@ -165,12 +165,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self.handle_request(False)
+        self.dispatch(False)
 
     def do_POST(self):
-        self.handle_request(True)
+        self.dispatch(True)
 
-    def handle_request(self, post):
+    def dispatch(self, post):
         path = urlsplit(self.path).path
         static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript")}
         if not post and path in static:

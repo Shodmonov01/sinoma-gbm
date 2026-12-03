@@ -10,11 +10,11 @@ initialize()
 
 
 class handler(Handler):
-    def handle_request(self, post):
+    def dispatch(self, post):
         url = urlsplit(self.path)
         if url.path in ("/api/index", "/api/index.py"):
             endpoint = parse_qs(url.query).get("endpoint", [""])[0]
             if endpoint not in {"state", "login", "logout", "orders", "status"}:
                 return self.reply({"error": "endpoint"}, 404)
             self.path = "/api/" + endpoint
-        super().handle_request(post)
+        super().dispatch(post)
