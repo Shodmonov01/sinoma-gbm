@@ -113,6 +113,11 @@ def order(db, user, data):
     for field in ("grade", "distance"):
         if data[field] not in CATALOG[field]:
             raise ValueError(field)
+    if data.get("distance_km") not in ("", None):
+        distance_km = float(data["distance_km"])
+        if not math.isfinite(distance_km) or distance_km < 0:
+            raise ValueError("distance_km")
+        data["distance_km"] = distance_km
     if data.get("additive") and data["additive"] not in CATALOG["additive"]:
         raise ValueError("additive")
     special = data.get("special", [])

@@ -16,6 +16,10 @@ const words = {
   pour_location: ["Место заливки", "Quyish joyi", "浇筑位置"], slump: ["Конус осадки", "Konus cho‘kishi", "坍落度"],
   contact: ["Контактное лицо", "Aloqa uchun shaxs", "联系人"], phone: ["Телефон", "Telefon", "电话"],
   distance: ["Расстояние от завода", "Zavoddan masofa", "距工厂距离"], notes: ["Примечания", "Izohlar", "备注"],
+  distance_km: ["Точное расстояние, км", "Aniq masofa, km", "实际距离，公里"],
+  telegram: ["Текст для Telegram", "Telegram uchun matn", "Telegram 消息"],
+  copy: ["Копировать", "Nusxalash", "复制"], copied: ["Текст скопирован", "Matn nusxalandi", "已复制"],
+  map: ["Открыть на карте", "Xaritada ochish", "在地图中打开"],
   lat: ["Широта", "Kenglik", "纬度"], lon: ["Долгота", "Uzunlik", "经度"],
   geo: ["Моё местоположение", "Joylashuvim", "我的位置"],
   pending: ["В обработке", "Ko‘rib chiqilmoqda", "处理中"], accepted: ["Принято", "Qabul qilindi", "已接受"],
@@ -39,6 +43,45 @@ const option = (value, label = value) => `<option value="${esc(value)}">${esc(la
 const options = values => values.map(v => Array.isArray(v) ? option(...v) : option(v, t(v))).join("");
 const field = (key, type = "text", attrs = "required") => `<label>${t(key)}<input name="${key}" type="${type}" ${attrs}></label>`;
 const select = (key, values, attrs = "required") => `<label>${t(key)}<select name="${key}" ${attrs}>${option("", "—")}${options(values)}</select></label>`;
+
+function mapUrl(data) {
+  if ([data.lat, data.lon].some(value => value == null || value === "")) return "";
+  const lat = Number(data.lat);
+  const lon = Number(data.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return "";
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${lat},${lon}`);
+}
+
+function telegramText(row) {
+  const d = row.data;
+  const distance = d.distance_km != null && d.distance_km !== "" ? `${d.distance_km} км` : d.distance;
+  const plant = `завод №${row.plant} / ${row.plant}号工厂`;
+  const labels = {
+    company: "施工单位 / Строительная организация", inn: "税号 / ИНН", project: "工程名称 / Проект",
+    address: "工程地址 / Адрес", first_truck: "浇筑时间 / Время первой машины",
+    pour_location: "施工部位 / Место заливки", grade: "强度等级 / Марка бетона",
+    slump: "坍落度 / Конус осадки", notes: "备注 / Примечания",
+  };
+  const line = (label, value) => value == null || value === "" ? "" : `${label}: ${value}`;
+  const labeled = key => line(labels[key], d[key]);
+  return [
+    `生产任务通知单 / Заявка на поставку бетона · ${row.delivery.replaceAll("-", ".")} · ${row.number}`,
+    ...["company", "inn", "project", "address", "first_truck"].map(labeled),
+    line("联系人 / Контакт", [d.contact, d.phone].filter(Boolean).join(" ")),
+    ...["pour_location", "grade", "slump"].map(labeled),
+    line("特殊等级 / Специальные марки", d.special?.join(", ")),
+    line("添加剂 / Добавка", d.additive),
+    line("浇筑方式 / Метод заливки", d.method === "pump" ? "泵送 / Автобетононасос" : "人工 / Ручная"),
+    d.method === "pump" && line("泵车 / Насос", [d.boom, d.pump_provider === "plant" ? "工厂 / Завод" : "客户 / Клиент", d.pump_time].filter(Boolean).join(" · ")),
+    line("计划方量 / Объём", `${row.volume} м³`),
+    line("离站距离 / Расстояние", [distance, plant].filter(Boolean).join(" · ")),
+    line("负责销售 / Ответственный менеджер", d.manager),
+    "发车前与现场确认方量 / Перед выездом подтвердить объём с объектом",
+    line("发车间隔 / Интервал", d.interval ? `${d.interval} мин` : ""),
+    line("定位 / Геолокация", mapUrl(d)),
+    labeled("notes"),
+  ].filter(Boolean).join("\n");
+}
 
 async function api(path, data) {
   const response = await fetch("/api/" + path, data === undefined ? {} : {
@@ -83,7 +126,10 @@ function render() {
     <section><h2>${t("tomorrow")}</h2><div class="grid">${plants.flatMap(p => ["accepted","rejected","pending"].map(s => metric(`${t("plant")} ${p} · ${t(s)}`, (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString() + " m³"))).join("")}</div></section>
     ${user.role === "manager" ? formMarkup() : ""}
     ${orders.length ? orders.map(row => `<details><summary>${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.data.company)} · ${t(row.status)}</summary>
-      <dl>${Object.entries(row.data).filter(([, v]) => v && (!Array.isArray(v) || v.length)).map(([k,v]) => `<dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>
+      <dl>${Object.entries(row.data).filter(([, v]) => v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>
+      ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
+      <label>${t("telegram")}<textarea rows="5" readonly>${esc(telegramText(row))}</textarea></label>
+      <p><button type="button" data-copy>${t("copy")}</button></p>
       ${user.role === "plant" && row.status === "pending" ? `<button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button>` : ""}</details>`).join("") : `<p>${t("empty")}</p>`}`;
   document.querySelector("#refresh").onclick = () => load();
   document.querySelector("#logout").onclick = async () => {
@@ -94,6 +140,18 @@ function render() {
       button.disabled = true;
       try { await api("status", button.dataset); await load(); }
       catch (error) { fail(error); button.disabled = false; }
+    };
+  }
+  for (const button of app.querySelectorAll("[data-copy]")) {
+    button.onclick = async () => {
+      const textarea = button.closest("details").querySelector("textarea");
+      try {
+        await navigator.clipboard.writeText(textarea.value);
+        notice.textContent = t("copied");
+      } catch {
+        textarea.focus();
+        textarea.select();
+      }
     };
   }
   if (user.role === "manager") bindForm();
@@ -110,6 +168,7 @@ function formMarkup() {
     ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset>
     <div class="grid">${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}${select("distance",catalog.distance)}
+    ${field("distance_km","number",'min="0" step="any"')}
     ${field("lat","number",'step="any" min="-90" max="90"')}${field("lon","number",'step="any" min="-180" max="180"')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
     <fieldset><button type="button" id="geo">${t("geo")}</button><button>${t("save")}</button></fieldset></form></section>`;
