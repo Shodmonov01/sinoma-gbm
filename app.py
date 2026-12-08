@@ -3,6 +3,7 @@ import hmac
 import json
 import math
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -80,10 +81,19 @@ def initialize(demo=False):
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS customers(inn TEXT PRIMARY KEY, name TEXT NOT NULL, projects TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS product_catalog(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS staff_directory(role TEXT NOT NULL, name_key TEXT NOT NULL,
+            name TEXT NOT NULL, name_zh TEXT NOT NULL, PRIMARY KEY (role, name_key));
         CREATE TABLE IF NOT EXISTS orders(number TEXT PRIMARY KEY, manager INTEGER NOT NULL,
             plant INTEGER NOT NULL, delivery TEXT NOT NULL, volume REAL NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending', data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS order_requests(manager INTEGER NOT NULL, request_id TEXT NOT NULL,
+            number TEXT NOT NULL, PRIMARY KEY (manager, request_id));
         """)
+        if demo:
+            db.execute(
+                "INSERT INTO customers VALUES (?,?,?) ON CONFLICT(inn) DO NOTHING",
+                ("990000001", "Демо · Стройпроект",
+                 json.dumps(["Учебный объект А", "Учебный объект Б"], ensure_ascii=False)))
 
 
 def digest(value):
@@ -114,7 +124,25 @@ def products(db):
     return {**CATALOG, **(json.loads(row["data"]) if row else {})}
 
 
+def staff_entry(db, role, name):
+    return db.execute("SELECT name, name_zh FROM staff_directory WHERE role=? AND name_key=?",
+                      (role, name.strip().lower())).fetchone()
+
+
 def order(db, user, data):
+    request_id = data.get("request_id")
+    if request_id is not None and (not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f-]{36}", request_id)):
+        raise ValueError("request_id")
+    db.execute("BEGIN IMMEDIATE")
+    if request_id:
+        saved = db.execute("SELECT number FROM order_requests WHERE manager=? AND request_id=?",
+                           (user["id"], request_id)).fetchone()
+        if saved:
+            return {"number": saved["number"]}
+    allowed = ("plant request_date delivery contract company inn project address grade special additive volume "
+               "first_truck interval method boom pump_provider pump_time pour_location slump contact phone "
+               "distance_km map_url notes").split()
+    data = {key: data[key] for key in allowed if key in data}
     catalog = products(db)
     plant = int(data["plant"])
     if plant not in (1, 2):
@@ -125,18 +153,24 @@ def order(db, user, data):
         raise ValueError("delivery")
     for field in ("address", "pour_location", "slump", "contact", "phone"):
         required(data, field)
-    volume = float(data["volume"])
-    if not math.isfinite(volume) or volume <= 0 or int(data["interval"]) <= 0:
+    try:
+        volume = float(data["volume"])
+    except (ValueError, TypeError):
+        raise ValueError("volume") from None
+    if not math.isfinite(volume) or volume <= 0:
         raise ValueError("volume")
+    if not re.fullmatch(r"[0-9]+", required(data, "interval")) or int(data["interval"]) <= 0:
+        raise ValueError("interval")
     datetime.strptime(required(data, "first_truck"), "%H:%M")
     if data["grade"] not in catalog["grade"]:
         raise ValueError("grade")
-    distance_km = float(required(data, "distance_km").replace(",", "."))
+    distance_input = required(data, "distance_km")
+    if not re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", distance_input):
+        raise ValueError("distance_km")
+    distance_km = float(distance_input.replace(",", "."))
     if not math.isfinite(distance_km) or distance_km < 0:
         raise ValueError("distance_km")
     data["distance_km"] = distance_km
-    for field in ("distance", "lat", "lon"):
-        data.pop(field, None)
     if data.get("map_url"):
         link = required(data, "map_url")
         url = urlsplit(link)
@@ -152,6 +186,8 @@ def order(db, user, data):
     if data["contract"] not in ("yes", "no"):
         raise ValueError("contract")
     inn = required(data, "inn")
+    if not re.fullmatch(r"[0-9]{9}", inn):
+        raise ValueError("inn")
     project = required(data, "project")
     if data["method"] == "pump":
         if data["boom"] not in catalog["boom"] or data["pump_provider"] not in ("client", "plant"):
@@ -162,13 +198,19 @@ def order(db, user, data):
     else:
         for field in ("boom", "pump_provider", "pump_time"):
             data.pop(field, None)
-    data["manager"] = user["name"]
-    db.execute("BEGIN IMMEDIATE")
+    staff = staff_entry(db, "manager", user["name"])
+    data["manager"] = staff["name"] if staff else user["name"]
+    if staff and staff["name_zh"] and staff["name_zh"] != data["manager"]:
+        data["manager_zh"] = staff["name_zh"]
     customer = db.execute("SELECT name, projects FROM customers WHERE inn=?", (inn,)).fetchone()
+    if data["contract"] == "yes" and not customer:
+        raise ValueError("company")
     if customer:
         data["company"] = customer["name"]
         projects = json.loads(customer["projects"])
         if project not in projects:
+            if data["contract"] == "yes":
+                raise ValueError("project")
             db.execute("UPDATE customers SET projects=? WHERE inn=?",
                        (json.dumps([*projects, project], ensure_ascii=False), inn))
     else:
@@ -186,6 +228,8 @@ def order(db, user, data):
     number = f"{prefix}{sequence}"
     db.execute("INSERT INTO orders VALUES (?,?,?,?,?,'pending',?)",
                (number, user["id"], plant, delivery.isoformat(), volume, json.dumps(data, ensure_ascii=False)))
+    if request_id:
+        db.execute("INSERT INTO order_requests VALUES (?,?,?)", (user["id"], request_id, number))
     return {"number": number}
 
 
@@ -299,7 +343,11 @@ class Handler(BaseHTTPRequestHandler):
                     dict(customer, projects=json.loads(customer["projects"]))
                     for customer in db.execute("SELECT * FROM customers ORDER BY LOWER(name), inn")
                 ]
-            return dict(user={k: user[k] for k in ("role", "plant", "name")}, orders=orders,
+            profile = {k: user[k] for k in ("role", "plant", "name")}
+            staff = staff_entry(db, role, user["name"])
+            if staff:
+                profile.update(name=staff["name"], name_zh=staff["name_zh"])
+            return dict(user=profile, orders=orders,
                         dashboard=dashboard, today=today.isoformat(), catalog=catalog), 200
         if post and path == "/api/orders" and role == "manager":
             return order(db, user, data), 201
@@ -323,15 +371,30 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=3000)
     parser.add_argument("--invite", nargs=2, metavar=("ROLE", "NAME"))
     parser.add_argument("--plant", type=int, choices=(1, 2))
+    parser.add_argument("--list-staff", action="store_true")
     args = parser.parse_args()
     initialize()
-    if args.invite:
+    if args.list_staff:
+        with connect() as db:
+            for person in db.execute("SELECT role, name, name_zh FROM staff_directory ORDER BY role, name"):
+                print(person["role"], person["name"], person["name_zh"], sep="\t")
+    elif args.invite:
         role, name = args.invite
         if role not in ROLES or (role == "plant") != bool(args.plant):
             parser.error("roles: manager, lead, plant (requires --plant)")
         code = secrets.token_urlsafe(24)
         with connect() as db:
-            existing = db.execute("SELECT id FROM users WHERE plant=? AND role='plant'", (args.plant,)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            staff = staff_entry(db, role, name)
+            name = staff["name"] if staff else name.strip()
+            if role == "plant":
+                existing = db.execute("SELECT id, telegram FROM users WHERE plant=? AND role='plant'", (args.plant,)).fetchone()
+            else:
+                existing = db.execute(
+                    "SELECT id, telegram FROM users WHERE role=? AND LOWER(TRIM(name))=? "
+                    "ORDER BY CASE WHEN telegram IS NULL THEN 1 ELSE 0 END, id LIMIT 1", (role, name.lower())).fetchone()
+            if existing and existing["telegram"]:
+                parser.error("This employee already has a linked Telegram account")
             user_id = existing["id"] if existing else db.execute(
                 "INSERT INTO users(name,role,plant) VALUES (?,?,?) RETURNING id", (name, role, args.plant)).fetchone()["id"]
             db.execute("DELETE FROM invites WHERE user_id=?", (user_id,))

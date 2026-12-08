@@ -11,6 +11,7 @@ const words = {
   contract: ["Тип заявки", "Buyurtma turi", "订单类型"], yes: ["Есть контракт", "Shartnoma bor", "有合同"], no: ["Нет контракта", "Shartnoma yo‘q", "无合同"],
   request_date: ["Дата заявки", "Buyurtma sanasi", "申请日期"], delivery: ["Дата поставки", "Yetkazish sanasi", "交付日期"],
   company: ["Компания", "Kompaniya", "公司"], inn: ["ИНН", "STIR", "税号"], project: ["Проект", "Loyiha", "项目"],
+  contract_project: ["Проект", "Loyiha", "项目"],
   address: ["Адрес поставки", "Yetkazish manzili", "交付地址"], grade: ["Марка бетона", "Beton markasi", "混凝土等级"],
   special: ["Специальные марки", "Maxsus markalar", "特殊等级"], additive: ["Добавка", "Qo‘shimcha", "添加剂"],
   volume: ["Объём, м³", "Hajm, m³", "体积，m³"], first_truck: ["Прибытие первой машины", "Birinchi mashina kelishi", "首车到达时间"],
@@ -29,6 +30,13 @@ const words = {
   add_client: ["Добавить клиента", "Mijoz qo‘shish", "添加客户"],
   pick_client: ["Выбрать из списка", "Ro‘yxatdan tanlash", "从列表选择"],
   save_client: ["Клиент появится в списке после отправки заявки.", "Buyurtma yuborilgach, mijoz ro‘yxatga qo‘shiladi.", "提交订单后，客户将加入列表。"],
+  catalog_hint: ["Выберите компанию и проект из справочника.", "Kompaniya va loyihani ma’lumotnomadan tanlang.", "从名录中选择公司和项目。"],
+  no_matches: ["Компания не найдена", "Kompaniya topilmadi", "未找到公司"],
+  no_projects: ["У компании нет проектов в справочнике", "Kompaniyaning loyihalari topilmadi", "该公司在名录中没有项目"],
+  telegram_login: ["Менеджеры и руководители входят через Telegram. Диспетчерская может войти здесь.", "Menejer va rahbarlar Telegram orqali kiradi. Dispetcher bu yerda kirishi mumkin.", "经理和主管通过 Telegram 登录。调度员可在此登录。"],
+  invalid_field: ["Проверьте поле", "Maydonni tekshiring", "请检查字段"],
+  invalid_login: ["Не удалось войти. Проверьте код или пароль.", "Kirish amalga oshmadi. Kod yoki parolni tekshiring.", "登录失败，请检查邀请码或密码。"],
+  status_changed: ["Статус уже изменён. Список обновлён.", "Holat allaqachon o‘zgargan. Ro‘yxat yangilandi.", "状态已更新，列表已刷新。"],
   map: ["Открыть на карте", "Xaritada ochish", "在地图中打开"],
   copy_telegram: ["Скопировать для Telegram", "Telegram uchun nusxalash", "复制到 Telegram"],
   pending: ["В обработке", "Ko‘rib chiqilmoqda", "处理中"], accepted: ["Принято", "Qabul qilindi", "已接受"],
@@ -48,12 +56,15 @@ if (demo) document.querySelector("header strong").textContent += " · DEMO";
 const language = document.querySelector("#language");
 language.value = localStorage.getItem("language") || "0";
 let state;
+let pendingOrderId;
+let submitting = false;
 const t = key => words[key]?.[Number(language.value)] || key;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const option = (value, label = value) => `<option value="${esc(value)}">${esc(label)}</option>`;
 const options = values => values.map(v => Array.isArray(v) ? option(...v) : option(v, t(v))).join("");
 const field = (key, type = "text", attrs = "required") => `<label>${t(key)}<input name="${key}" type="${type}" ${attrs}></label>`;
 const select = (key, values, attrs = "required") => `<label>${t(key)}<select name="${key}" ${attrs}>${option("", "—")}${options(values)}</select></label>`;
+const profileName = user => language.value === "2" && user.name_zh ? user.name_zh : user.name;
 
 function mapUrl(data) {
   if (data.map_url) {
@@ -77,7 +88,7 @@ function telegramText(row) {
   const plant = `завод №${row.plant} / ${row.plant}号工厂`;
   const labels = {
     company: "施工单位 / Строительная организация", inn: "税号 / ИНН", project: "工程名称 / Проект",
-    address: "工程地址 / Адрес", first_truck: "浇筑时间 / Время первой машины",
+    address: "工程地址 / Адрес", first_truck: "首车到达时间 / Время первой машины",
     pour_location: "施工部位 / Место заливки", grade: "强度等级 / Марка бетона",
     slump: "坍落度 / Конус осадки", notes: "备注 / Примечания",
   };
@@ -85,6 +96,7 @@ function telegramText(row) {
   const labeled = key => line(labels[key], d[key]);
   return [
     `生产任务通知单 / Заявка на поставку бетона · ${row.delivery.replaceAll("-", ".")} · ${row.number}`,
+    line("合同 / Контракт", d.contract === "yes" ? "有 / Есть" : d.contract === "no" ? "无 / Нет" : ""),
     ...["company", "inn", "project", "address", "first_truck"].map(labeled),
     line("联系人 / Контакт", [d.contact, d.phone].filter(Boolean).join(" ")),
     ...["pour_location", "grade", "slump"].map(labeled),
@@ -94,7 +106,7 @@ function telegramText(row) {
     d.method === "pump" && line("泵车 / Насос", [d.boom, d.pump_provider === "plant" ? "工厂 / Завод" : "客户 / Клиент", d.pump_time].filter(Boolean).join(" · ")),
     line("计划方量 / Объём", `${row.volume} м³`),
     line("离站距离 / Расстояние", [distance, plant].filter(Boolean).join(" · ")),
-    line("负责销售 / Ответственный менеджер", d.manager),
+    line("负责销售 / Ответственный менеджер", [d.manager, d.manager_zh].filter(Boolean).join(" / ")),
     "发车前与现场确认方量 / Перед выездом подтвердить объём с объектом",
     line("发车间隔 / Интервал", d.interval ? `${d.interval} мин` : ""),
     line("定位 / Геолокация", mapUrl(d)),
@@ -106,12 +118,15 @@ async function api(path, data) {
   const response = await fetch("/api/" + (demo ? "demo-" : "") + path, data === undefined ? {} : {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
   });
-  const result = await response.json();
+  const result = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(result.error), {status: response.status});
   return result;
 }
 const init = () => window.Telegram?.WebApp?.initData || "";
-function fail(error) { notice.textContent = t("error") + " (" + error.message + ")"; }
+function fail(error, target = notice) {
+  const fieldName = error.status === 400 && words[error.message] ? t(error.message) : "";
+  target.textContent = fieldName ? `${t("invalid_field")} «${fieldName}»` : t("error");
+}
 async function load(auto = false, preserve = false) {
   try {
     state = await api("state");
@@ -126,14 +141,17 @@ async function load(auto = false, preserve = false) {
   }
 }
 function renderLogin() {
-  app.innerHTML = `<section class="login-panel"><h1>${t("title")}</h1><form class="grid">${field(demo ? "password" : "invite", demo ? "password" : "text", 'required autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form></section>`;
+  app.innerHTML = `<section class="login-panel"><h1>${t("title")}</h1>${!demo && !init() ? `<p class="hint">${t("telegram_login")}</p>` : ""}<form class="grid">${field(demo ? "password" : "invite", demo ? "password" : "text", 'required autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form></section>`;
   app.querySelector("form").onsubmit = async event => {
     event.preventDefault();
     try {
       await api("login", {init: demo ? "" : init(), invite: event.currentTarget.elements[demo ? "password" : "invite"].value});
       notice.textContent = "";
       await load();
-    } catch (error) { fail(error); }
+    } catch (error) {
+      if (error.status === 400 || error.status === 403) notice.textContent = t("invalid_login");
+      else fail(error);
+    }
   };
 }
 function render(preserve = false) {
@@ -149,28 +167,37 @@ function render(preserve = false) {
   const metric = (label, value, status = "") => `<div class="metric ${status}">${esc(label)}<strong>${esc(value)}</strong></div>`;
   const locale = ["ru", "uz", "zh"][Number(language.value)];
   const shortDate = new Intl.DateTimeFormat(locale, {day:"numeric",month:"short",timeZone:"UTC"});
-  app.innerHTML = `<section class="hero"><div><div class="toolbar"><strong>${esc(user.name)}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
+  app.innerHTML = `<section class="hero"><div><div class="toolbar"><strong>${esc(profileName(user))}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
     <h1>${t("title")}</h1></div>${user.role === "manager" ? `<a class="primary-link" href="#new-order">${t("create")}</a>` : ""}</section>
     <div class="dashboard"><section><h2>${t("days")}</h2><div class="days">${Object.entries(dashboard.days).map(([day,count]) => metric(shortDate.format(new Date(day)),count)).join("")}</div></section>
     <section><h2>${t("tomorrow")}</h2><div class="plant-columns">${plants.map(p => `<div class="plant-column"><h3>${t("plant")} №${p}</h3><div class="volumes">${["accepted","rejected","pending"].map(s => metric(t(s), (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s)).join("")}</div></div>`).join("")}</div></section></div>
     ${user.role === "manager" ? formMarkup() : ""}
     <h2 class="section-title">${t("order_list")}</h2>
     ${orders.length ? orders.map(row => `<details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company)}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
-      <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd></div>`).join("")}</dl>
+      <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(k === "manager" ? profileName({name:v, name_zh:row.data.manager_zh}) : t(v))}</dd></div>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
-      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div>` : ""}</details>`).join("") : `<p class="empty">${t("empty")}</p>`}`;
+      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}</details>`).join("") : `<p class="empty">${t("empty")}</p>`}`;
   document.querySelector("#refresh").onclick = () => load(false, true);
   document.querySelector("#logout").onclick = async () => {
-    try { await api("logout", {}); notice.textContent = ""; await load(); } catch (error) { fail(error); }
+    try { await api("logout", {}); pendingOrderId = undefined; notice.textContent = ""; await load(); } catch (error) { fail(error); }
   };
   for (const button of app.querySelectorAll("[data-status]")) {
     button.onclick = async () => {
       const actions = button.closest("details").querySelectorAll("[data-status]");
       actions.forEach(action => { action.disabled = true; });
       try { await api("status", button.dataset); await load(); }
-      catch (error) { fail(error); actions.forEach(action => { action.disabled = false; }); }
+      catch (error) {
+        if (error.status === 409) {
+          notice.textContent = t("status_changed");
+          await load();
+          notice.scrollIntoView({block:"nearest"});
+        } else {
+          fail(error, button.closest("details").querySelector("[data-order-feedback]"));
+          actions.forEach(action => { action.disabled = false; });
+        }
+      }
     };
   }
   for (const button of app.querySelectorAll("[data-copy]")) {
@@ -188,8 +215,7 @@ function render(preserve = false) {
     };
   }
   if (user.role === "manager") {
-    bindForm();
-    if (draft.length && addingClient) document.querySelector("#client-mode").onclick(false);
+    const setClientMode = bindForm();
     for (const [group, name, value] of draft) {
       const container = group ? document.getElementById(group) : document.querySelector("#order");
       const control = container.querySelector(`[name="${CSS.escape(name)}"]`);
@@ -201,6 +227,7 @@ function render(preserve = false) {
       if (name === "search") control.oninput();
       else if (control.onchange) control.onchange();
     }
+    if (draft.length) setClientMode(addingClient);
   }
 }
 function formMarkup() {
@@ -212,10 +239,10 @@ function formMarkup() {
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
-    ${field("manager","text",`disabled value="${esc(user.name)}"`)}</div>
-    <fieldset id="lookup" class="grid">${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}<datalist id="client-projects"></datalist></fieldset>
-    <fieldset id="manual-company" class="grid" hidden disabled>${field("company")}${field("inn","text",'required inputmode="numeric"')}${field("project")}<small>${t("save_client")}</small></fieldset>
-    <p><button type="button" id="client-mode">${t("add_client")}</button></p></fieldset>
+    ${field("manager","text",`disabled value="${esc(profileName(user))}"`)}</div>
+    <fieldset id="lookup" class="grid" hidden disabled>${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}${select("contract_project", [])}<datalist id="client-projects"></datalist><small id="lookup-feedback" role="status"></small></fieldset>
+    <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="9" pattern="[0-9]{9}"')}${field("project")}<small>${t("save_client")}</small></fieldset>
+    <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
     <div class="grid">${select("grade",productOptions("grade"))}${select("special",productOptions("special"),"multiple")}${select("additive",productOptions("additive"),"")}
     ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
@@ -226,7 +253,7 @@ function formMarkup() {
     ${field("map_url","url",'maxlength="500" pattern="https://.+" placeholder="https://yandex.com/maps/..."')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
     </fieldset>
-    <div class="form-actions"><button type="submit">${t("save")}</button></div></form></section>`;
+    <p id="order-feedback" class="hint" role="status"></p><div class="form-actions"><button type="submit" ${submitting ? "disabled" : ""}>${t("save")}</button></div></form></section>`;
 }
 function bindForm() {
   const form = document.querySelector("#order");
@@ -236,47 +263,87 @@ function bindForm() {
   const pump = document.querySelector("#pump");
   const toggle = (section, enabled) => { section.hidden = section.disabled = !enabled; };
   const clientMode = document.querySelector("#client-mode");
-  clientMode.onclick = (event) => {
-    const adding = manual.hidden;
-    toggle(lookup, !adding);
-    toggle(manual, adding);
-    clientMode.textContent = t(adding ? "pick_client" : "add_client");
-    if (event !== false) (adding ? manual : lookup).querySelector("input").focus();
+  const contract = form.elements.contract;
+  const delivery = form.elements.delivery;
+  form.elements.request_date.onchange = () => {
+    delivery.min = [state.today, form.elements.request_date.value].sort().at(-1);
   };
   form.elements.method.onchange = () => toggle(pump, form.elements.method.value === "pump");
   const company = lookup.querySelector('[name="company"]');
   const inn = lookup.querySelector('[name="inn"]');
   const project = lookup.querySelector('[name="project"]');
+  const contractProject = lookup.querySelector('[name="contract_project"]');
   const projectList = document.querySelector("#client-projects");
   const search = lookup.querySelector('[name="search"]');
+  const lookupFeedback = document.querySelector("#lookup-feedback");
+  function setClientMode(manualEntry, focus = false) {
+    const withContract = contract.value === "yes";
+    const adding = manualEntry && !withContract;
+    toggle(lookup, !adding);
+    toggle(manual, adding);
+    for (const [input, visible] of [[project,!withContract], [contractProject,withContract]]) {
+      input.disabled = input.closest("label").hidden = !visible;
+    }
+    document.querySelector("#contract-hint").hidden = !withContract;
+    clientMode.hidden = withContract;
+    clientMode.textContent = t(adding ? "pick_client" : "add_client");
+    if (focus) (adding ? manual : lookup).querySelector("input").focus();
+  }
+  clientMode.onclick = () => setClientMode(manual.hidden, true);
+  contract.onchange = () => {
+    setClientMode(contract.value !== "yes");
+    company.onchange();
+  };
   company.onchange = () => {
     const selected = state.catalog.companies.find(item => item.inn === company.value);
     inn.value = selected?.inn || "";
     const projects = selected?.projects || [];
     projectList.innerHTML = projects.map(v => option(v)).join("");
     project.value = projects.length === 1 ? projects[0] : "";
+    contractProject.innerHTML = option("", "—") + projectList.innerHTML;
+    contractProject.value = project.value;
+    lookupFeedback.textContent = company.options.length === 1 ? t("no_matches") :
+      selected && !projects.length && contract.value === "yes" ? t("no_projects") : "";
   };
   search.oninput = () => {
     const query = search.value.trim().toLowerCase();
-    company.innerHTML = option("", "—") + state.catalog.companies
-      .filter(item => item.name.toLowerCase().includes(query) || item.inn.includes(query))
-      .map(item => option(item.inn, item.name)).join("");
+    const matches = state.catalog.companies.filter(item => item.name.toLowerCase().includes(query) || item.inn.includes(query));
+    company.innerHTML = option("", "—") + matches.map(item => option(item.inn, item.name)).join("");
+    if (query && matches.length === 1) company.value = matches[0].inn;
     company.onchange();
   };
   search.oninput();
+  setClientMode(true);
   form.onsubmit = async event => {
     event.preventDefault();
+    if (submitting) return;
     const values = new FormData(form);
     const data = Object.fromEntries(values);
     delete data.search;
+    if (data.contract === "yes") data.project = data.contract_project;
+    delete data.contract_project;
     data.special = values.getAll("special").filter(Boolean);
+    pendingOrderId ||= crypto.randomUUID?.();
+    if (pendingOrderId) data.request_id = pendingOrderId;
+    submitting = true;
     event.submitter.disabled = true;
+    document.querySelector("#order-feedback").textContent = "";
     try {
       const {number} = await api("orders", data);
+      pendingOrderId = undefined;
       notice.textContent = t("saved") + " · " + number;
+      submitting = false;
       await load();
-    } catch (error) { fail(error); event.submitter.disabled = false; }
+      notice.scrollIntoView({block:"nearest"});
+    } catch (error) {
+      if (error.status === 400) pendingOrderId = undefined;
+      submitting = false;
+      fail(error, document.querySelector("#order-feedback") || notice);
+      const submit = document.querySelector("#order button[type=submit]");
+      if (submit) submit.disabled = false;
+    }
   };
+  return setClientMode;
 }
 language.onchange = () => {
   localStorage.setItem("language", language.value);

@@ -31,13 +31,28 @@ def parse_workbook(path):
         products["zh"][key] = {name: label for name, label in entries.items() if label}
     products["boom"] = list(dict.fromkeys(str(row[0]).strip() for row in
                             book["автобетононасос"].iter_rows(min_row=2, max_col=1, values_only=True) if row[0]))
+    staff = {}
+    role = None
+    for name, name_zh in book["Список пользователей"].iter_rows(max_col=2, values_only=True):
+        if not name:
+            continue
+        name = " ".join(str(name).split())
+        lower = name.lower()
+        if lower.startswith("список"):
+            role = "plant" if "диспетчер" in lower else "lead" if "просмотр" in lower else "manager"
+            continue
+        if role and not lower.startswith("фио"):
+            staff[(role, lower)] = {"role": role, "name_key": lower,
+                                    "name": name, "name_zh": str(name_zh or "").strip()}
     book.close()
     if not customers or not all(products[key] for key in ("grade", "special", "additive", "boom")):
         raise ValueError("Workbook contains an empty directory")
-    return list(customers.values()), products
+    if not all(any(person["role"] == role for person in staff.values()) for role in ("manager", "plant", "lead")):
+        raise ValueError("Workbook is missing a staff section")
+    return list(customers.values()), products, list(staff.values())
 
 
-def import_neon(customers, products):
+def import_neon(customers, products, staff, staff_only=False):
     url = os.environ["DATABASE_URL"]
     host = urlsplit(url).hostname
     if not host or not host.endswith(".neon.tech"):
@@ -49,12 +64,24 @@ def import_neon(customers, products):
             INSERT INTO customers(inn,name,projects)
             SELECT inn,name,projects::text FROM jsonb_to_recordset($1::jsonb) AS x(inn text,name text,projects jsonb)
             ON CONFLICT (inn) DO UPDATE SET projects=(
-                SELECT jsonb_agg(DISTINCT project)::text
+                SELECT COALESCE(jsonb_agg(DISTINCT project)::text, '[]')
                 FROM jsonb_array_elements(customers.projects::jsonb || EXCLUDED.projects::jsonb) AS items(project)
             )
             """, "params": [json.dumps(customers, ensure_ascii=False)]},
         {"query": "INSERT INTO product_catalog(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data",
          "params": [json.dumps(products, ensure_ascii=False)]},
+    ]
+    if staff_only:
+        queries = []
+    queries += [
+        {"query": """CREATE TABLE IF NOT EXISTS staff_directory(
+            role TEXT NOT NULL, name_key TEXT NOT NULL, name TEXT NOT NULL, name_zh TEXT NOT NULL,
+            PRIMARY KEY (role,name_key))""", "params": []},
+        {"query": """INSERT INTO staff_directory(role,name_key,name,name_zh)
+            SELECT role,name_key,name,name_zh FROM jsonb_to_recordset($1::jsonb)
+                AS x(role text,name_key text,name text,name_zh text)
+            ON CONFLICT(role,name_key) DO UPDATE SET name=EXCLUDED.name, name_zh=EXCLUDED.name_zh""",
+         "params": [json.dumps(staff, ensure_ascii=False)]},
     ]
     request = Request("https://" + host.replace("-pooler", "") + "/sql",
                       json.dumps({"queries": queries}).encode(),
@@ -64,8 +91,9 @@ def import_neon(customers, products):
 
 
 if __name__ == "__main__":
-    customers, products = parse_workbook(sys.argv[1])
+    customers, products, staff = parse_workbook(sys.argv[1])
     if "--apply" in sys.argv[2:]:
-        import_neon(customers, products)
+        import_neon(customers, products, staff, staff_only="--staff-only" in sys.argv[2:])
     print({key: len(products[key]) for key in ("grade", "special", "additive", "boom")}
-          | {"customers": len(customers), "projects": sum(len(c["projects"]) for c in customers)})
+          | {"customers": len(customers), "projects": sum(len(c["projects"]) for c in customers),
+             "staff": {role: sum(person["role"] == role for person in staff) for role in ("manager", "lead", "plant")}})
