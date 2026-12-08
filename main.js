@@ -287,6 +287,7 @@ function render(preserve = false) {
       showAuthNotice("signed_out");
       renderLogin();
       window.scrollTo(0, 0);
+      document.querySelector("main").scrollTo(0, 0);
     } catch (error) {
       fail(error);
     } finally {
@@ -357,15 +358,16 @@ function formMarkup() {
     <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="9" pattern="[0-9]{9}"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
-    <div class="grid">${select("grade",productOptions("grade"))}
+    <div class="grid">${select("grade",productOptions("grade"))}${select("additive",productOptions("additive"),"")}
     <details id="special-picker"><summary><span>${t("special")}<small id="special-caption">${t("special_choose")}</small></span></summary>
     <fieldset id="special-options" aria-label="${t("special")}">${productOptions("special").map(([value,label]) => `<label><input type="checkbox" name="special" value="${esc(value)}"><span>${esc(label)}</span></label>`).join("")}</fieldset></details>
-    ${select("additive",productOptions("additive"),"")}
-    ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
+    ${field("volume","number",'required min="0.001" step="any"')}${field("interval","number",'required min="1"')}
+    ${field("first_truck","time")}${select("method",["manual","pump"])}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset></fieldset>
     <fieldset class="form-block"><legend>${t("delivery_block")}</legend>
-    <div class="grid">${field("address")}${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}
+    <div class="grid">${field("address")}${field("pour_location")}${field("slump")}
     ${field("distance_km","text",'required inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" placeholder="17"')}
+    ${field("contact")}${field("phone","tel")}
     ${field("map_url","url",'maxlength="500" pattern="https://.+" placeholder="https://yandex.com/maps/..."')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
     </fieldset>
@@ -480,9 +482,20 @@ function initializeTelegram(webApp) {
   webApp.expand();
   if (!webApp.isVersionAtLeast("8.0") || typeof webApp.requestFullscreen !== "function") return;
 
-  const syncFullscreen = () => {
-    document.documentElement.classList.toggle("telegram-fullscreen", webApp.isFullscreen);
+  const root = document.documentElement;
+  const viewport = window.visualViewport;
+  const syncHeight = () => {
+    if (webApp.isFullscreen && viewport?.scale === 1) {
+      root.style.setProperty("--sinoma-visual-height", `${viewport.height}px`);
+    } else {
+      root.style.removeProperty("--sinoma-visual-height");
+    }
   };
+  const syncFullscreen = () => {
+    root.classList.toggle("telegram-fullscreen", webApp.isFullscreen);
+    syncHeight();
+  };
+  viewport?.addEventListener("resize", syncHeight);
   webApp.onEvent("fullscreenChanged", syncFullscreen);
   webApp.onEvent("fullscreenFailed", syncFullscreen);
   syncFullscreen();
