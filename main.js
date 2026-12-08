@@ -1,4 +1,8 @@
 const words = {
+  client_block: ["Клиент и проект", "Mijoz va loyiha", "客户与项目"],
+  concrete_block: ["Бетон и подача", "Beton va quyish", "混凝土与浇筑"],
+  delivery_block: ["Доставка и контакты", "Yetkazish va aloqa", "配送与联系"],
+  order_list: ["Список заявок", "Buyurtmalar ro‘yxati", "订单列表"],
   password: ["Демо-пароль", "Demo parol", "演示密码"],
   title: ["Заявки на бетон", "Beton buyurtmalari", "混凝土订单"],
   login: ["Войти", "Kirish", "登录"], invite: ["Код приглашения", "Taklif kodi", "邀请码"],
@@ -114,7 +118,7 @@ async function load(auto = false, preserve = false) {
   }
 }
 function renderLogin() {
-  app.innerHTML = `<section><h1>${t("title")}</h1><form class="grid">${field(demo ? "password" : "invite", demo ? "password" : "text", 'required autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form></section>`;
+  app.innerHTML = `<section class="login-panel"><h1>${t("title")}</h1><form class="grid">${field(demo ? "password" : "invite", demo ? "password" : "text", 'required autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form></section>`;
   app.querySelector("form").onsubmit = async event => {
     event.preventDefault();
     try {
@@ -134,17 +138,21 @@ function render(preserve = false) {
   const opened = new Set(Array.from(app.querySelectorAll("details[open]"), detail => detail.dataset.order));
   const {user, orders, dashboard} = state;
   const plants = user.plant || demo ? [user.plant || 1] : [1, 2];
-  const metric = (label, value) => `<div class="metric">${esc(label)}<strong>${esc(value)}</strong></div>`;
-  app.innerHTML = `<div class="toolbar"><strong>${esc(user.name)}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
-    <h1>${t("title")}</h1><section><h2>${t("days")}</h2><div class="grid">${Object.entries(dashboard.days).map(([day,count]) => metric(day,count)).join("")}</div></section>
-    <section><h2>${t("tomorrow")}</h2><div class="grid">${plants.flatMap(p => ["accepted","rejected","pending"].map(s => metric(`${t("plant")} ${p} · ${t(s)}`, (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString() + " m³"))).join("")}</div></section>
+  const metric = (label, value, status = "") => `<div class="metric ${status}">${esc(label)}<strong>${esc(value)}</strong></div>`;
+  const locale = ["ru", "uz", "zh"][Number(language.value)];
+  const shortDate = new Intl.DateTimeFormat(locale, {day:"numeric",month:"short",timeZone:"UTC"});
+  app.innerHTML = `<section class="hero"><div><div class="toolbar"><strong>${esc(user.name)}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
+    <h1>${t("title")}</h1></div>${user.role === "manager" ? `<a class="primary-link" href="#new-order">${t("create")}</a>` : ""}</section>
+    <div class="dashboard"><section><h2>${t("days")}</h2><div class="days">${Object.entries(dashboard.days).map(([day,count]) => metric(shortDate.format(new Date(day)),count)).join("")}</div></section>
+    <section><h2>${t("tomorrow")}</h2><div class="volumes">${plants.flatMap(p => ["accepted","rejected","pending"].map(s => metric(`${t("plant")} ${p} · ${t(s)}`, (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s))).join("")}</div></section></div>
     ${user.role === "manager" ? formMarkup() : ""}
-    ${orders.length ? orders.map(row => `<details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary>${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.data.company)} · ${t(row.status)}</summary>
-      <dl>${Object.entries(row.data).filter(([, v]) => v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd>`).join("")}</dl>
+    <h2 class="section-title">${t("order_list")}</h2>
+    ${orders.length ? orders.map(row => `<details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company)}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
+      <dl>${Object.entries(row.data).filter(([, v]) => v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd></div>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
       <label>${t("telegram")}<textarea rows="5" readonly>${esc(telegramText(row))}</textarea></label>
       <p><button type="button" data-copy>${t("copy")}</button></p>
-      ${user.role === "plant" && row.status === "pending" ? `<button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button>` : ""}</details>`).join("") : `<p>${t("empty")}</p>`}`;
+      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div>` : ""}</details>`).join("") : `<p class="empty">${t("empty")}</p>`}`;
   document.querySelector("#refresh").onclick = () => load(false, true);
   document.querySelector("#logout").onclick = async () => {
     try { await api("logout", {}); notice.textContent = ""; await load(); } catch (error) { fail(error); }
@@ -191,21 +199,25 @@ function formMarkup() {
   const productOptions = key => catalog[key].map(value => [
     value, Number(language.value) === 2 ? catalog.zh?.[key]?.[value] || value : value,
   ]);
-  return `<section><h2>${t("create")}</h2><form id="order">
+  return `<section id="new-order"><h2>${t("create")}</h2><form id="order">
+    <fieldset class="form-block"><legend>${t("client_block")}</legend>
     <div class="grid">${demo ? '<input type="hidden" name="plant" value="1">' : select("plant", [[1,1],[2,2]])}${select("contract", ["yes","no"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
     ${field("manager","text",`disabled value="${esc(user.name)}"`)}</div>
     <fieldset id="lookup" class="grid">${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}<datalist id="client-projects"></datalist></fieldset>
     <fieldset id="manual-company" class="grid" hidden disabled>${field("company")}${field("inn","text",'required inputmode="numeric"')}${field("project")}<small>${t("save_client")}</small></fieldset>
-    <p><button type="button" id="client-mode">${t("add_client")}</button></p>
-    <div class="grid">${field("address")}${select("grade",productOptions("grade"))}${select("special",productOptions("special"),"multiple")}${select("additive",productOptions("additive"),"")}
+    <p><button type="button" id="client-mode">${t("add_client")}</button></p></fieldset>
+    <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
+    <div class="grid">${select("grade",productOptions("grade"))}${select("special",productOptions("special"),"multiple")}${select("additive",productOptions("additive"),"")}
     ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
-    <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset>
-    <div class="grid">${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}${select("distance",catalog.distance)}
+    <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset></fieldset>
+    <fieldset class="form-block"><legend>${t("delivery_block")}</legend>
+    <div class="grid">${field("address")}${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}${select("distance",catalog.distance)}
     ${field("distance_km","number",'min="0" step="any"')}
     ${field("lat","number",'step="any" min="-90" max="90"')}${field("lon","number",'step="any" min="-180" max="180"')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
-    <fieldset><button type="button" id="geo">${t("geo")}</button><button>${t("save")}</button></fieldset></form></section>`;
+    <p><button type="button" id="geo">${t("geo")}</button></p></fieldset>
+    <div class="form-actions"><button type="submit">${t("save")}</button></div></form></section>`;
 }
 function bindForm() {
   const form = document.querySelector("#order");

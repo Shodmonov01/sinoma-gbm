@@ -33,7 +33,43 @@ main {
   button, input, select { min-height: 44px; }
 }
 </style>
-<header><strong>SINOMA GBM</strong><select id="language" aria-label="Language"><option value="0">Русский</option><option value="1">O‘zbekcha</option><option value="2">中文</option></select></header>
+<style>
+:root{--ink:#17251f;--muted:#54645c;--line:#dce5de;--surface:#fff;--accent:#14543c;--canvas:#f1f5f2}
+body{background:var(--canvas);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+header{background:#102d24;padding-bottom:14px}header strong{letter-spacing:.07em;font-size:14px}
+.brand{display:flex;align-items:center;gap:10px}.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#c8f080;color:#122e24;font-weight:850}
+header select{background:#1d4034;color:white;border-color:#4a685b;padding-inline:10px}
+main{padding-top:22px}#app{display:flow-root}
+section,details{border:1px solid var(--line);border-radius:18px;box-shadow:0 2px 4px #102d2408;padding:clamp(15px,3vw,26px)}
+h1{font-size:clamp(28px,6vw,46px);letter-spacing:-.045em;line-height:1.06;margin:0}
+h2{font-size:19px;letter-spacing:-.02em}h3{font-size:16px;margin:0 0 14px}
+.hero{background:linear-gradient(116deg,#102d24,#205842);color:#fff;border:0;display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:20px;padding:clamp(20px,5vw,40px)}
+.hero .toolbar{margin:0 0 12px;color:#d7e9de;font-size:14px}.hero .toolbar strong{margin-inline-end:5px}
+.hero button{background:#ffffff12;color:white;border-color:#ffffff40}.hero .primary-link{background:#c8f080;color:#142f24}
+.primary-link{display:inline-flex;align-items:center;min-height:44px;border-radius:11px;padding:0 15px;font-weight:750;text-decoration:none}
+.dashboard{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));margin-bottom:16px}.dashboard section{margin:0}
+.days,.volumes{display:grid;gap:6px;grid-template-columns:repeat(5,minmax(0,1fr))}.volumes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metric{min-width:0;padding:9px 6px;border-radius:10px;background:#edf3ee;text-align:center;color:var(--muted);font-size:clamp(10px,2.8vw,13px);overflow-wrap:anywhere}
+.metric strong{color:var(--ink);font-size:clamp(15px,4vw,24px);font-variant-numeric:tabular-nums;margin-top:4px}
+.metric.accepted,.status.accepted{background:#e2f4e7;color:#215c38}.metric.rejected,.status.rejected{background:#fcebe7;color:#8b382b}.metric.pending,.status.pending{background:#fff2d8;color:#75520a}
+label{font-size:14px;font-weight:650;min-width:0}input,select,textarea,button{font-size:16px;min-height:44px;border-radius:10px;padding:9px 12px}
+input,select,textarea{background:#fff;border-color:#cdd9d0;color:var(--ink)}input:read-only,input:disabled{background:#f1f5f2}
+button{background:var(--accent);border:1px solid transparent;font-weight:650}button:disabled{opacity:.55;cursor:wait}button+button{margin-inline-start:0}
+button:hover:not(:disabled),.primary-link:hover{filter:brightness(.94)}:focus-visible{outline:3px solid #21875d;outline-offset:3px}
+.secondary,#client-mode,#geo,[data-copy]{background:#edf4ef;color:#164b35;border-color:#d3e1d7}
+#order>fieldset.form-block{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 14px;min-inline-size:0}
+.form-block legend{font-weight:750;padding-inline:6px}.form-block>p{margin:10px 0 0}.form-block fieldset{padding:0;min-inline-size:0}
+.form-actions,.order-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}.form-actions [type=submit]{flex:1}
+.section-title{margin:26px 0 10px}summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+summary::-webkit-details-marker{display:none}.order-company{display:block;font-weight:760;overflow-wrap:anywhere}.order-meta{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.status{border-radius:20px;padding:6px 9px;font-size:12px;font-weight:700;white-space:nowrap}.status::after{content:"  +"}details[open] .status::after{content:"  −"}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px;margin:16px 0}.order-field{background:var(--canvas);border-radius:10px;padding:10px;min-width:0}dt{font-size:12px;color:var(--muted)}dd{margin:3px 0 0}
+[data-status=rejected]{background:#fcebe7;color:#8b382b}.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed #adbfaf;border-radius:14px}
+.login-panel{max-width:440px;margin:clamp(18px,9vh,90px) auto;padding:clamp(20px,6vw,36px);border-top:5px solid #77ab4c}.login-panel h1{margin-bottom:25px}.login-panel .grid{grid-template-columns:1fr}
+#notice:not(:empty){background:#e7f4eb;border-radius:10px;padding:10px 14px;margin:0 0 12px}
+@media(max-width:520px){main{padding-top:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.grid>label:has(textarea),.grid>small{grid-column:1/-1}.hero .toolbar{gap:5px}.hero .toolbar button{font-size:13px;padding:6px 9px}.hero{gap:14px}}
+</style>
+<header><div class="brand"><span class="brand-mark" aria-hidden="true">S</span><strong>SINOMA GBM</strong></div><select id="language" aria-label="Language"><option value="0">Русский</option><option value="1">O‘zbekcha</option><option value="2">中文</option></select></header>
 <main><p id="notice" role="status"></p><div id="app"></div></main>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script type="module" src="/main.js"></script>
