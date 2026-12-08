@@ -74,6 +74,15 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr
 .login-panel{max-width:440px;margin:clamp(18px,9vh,90px) auto;padding:clamp(20px,6vw,36px);border-top:5px solid #77ab4c}.login-panel h1{margin-bottom:25px}.login-panel .grid{grid-template-columns:1fr}
 .hint{color:var(--muted);font-size:14px}.hint:empty,#lookup-feedback:empty,label[hidden]{display:none}
 #order-feedback:not(:empty),[data-order-feedback]:not(:empty){color:#8b382b;background:#fcebe7;border-radius:10px;padding:9px 12px}
+.grid{align-items:start}
+#special-picker{margin:0;padding:7px 10px;border-radius:10px;box-shadow:none;border-color:#cdd9d0;font-size:14px}
+#special-picker summary::after{content:"+";font-size:19px;color:var(--accent)}
+#special-picker[open] summary::after{content:"−"}
+#special-caption{display:block;color:var(--muted);font-size:12px}
+#special-options{display:grid;gap:4px;padding-top:4px;margin-bottom:0}
+#special-options label{display:flex;min-height:44px;align-items:center;gap:8px;font-weight:500}
+#special-options input{width:19px;height:19px;min-height:0;flex:0 0 19px;padding:0;accent-color:var(--accent)}
+@media(max-width:520px){#lookup label:has([name=search], [name=company]),#manual-company label:has([name=company]){grid-column:1/-1}}
 #notice:not(:empty){background:#e7f4eb;border-radius:10px;padding:10px 14px;margin:0 0 12px}
 @media(max-width:520px){main{padding-top:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.grid>label:has(textarea),.grid>small{grid-column:1/-1}.hero .toolbar{gap:5px}.hero .toolbar button{font-size:13px;padding:6px 9px}.hero{gap:14px}}
 </style>

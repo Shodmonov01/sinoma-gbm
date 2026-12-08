@@ -14,6 +14,7 @@ const words = {
   contract_project: ["Проект", "Loyiha", "项目"],
   address: ["Адрес поставки", "Yetkazish manzili", "交付地址"], grade: ["Марка бетона", "Beton markasi", "混凝土等级"],
   special: ["Специальные марки", "Maxsus markalar", "特殊等级"], additive: ["Добавка", "Qo‘shimcha", "添加剂"],
+  special_choose: ["Выберите при необходимости", "Kerak bo‘lsa, tanlang", "按需选择"],
   volume: ["Объём, м³", "Hajm, m³", "体积，m³"], first_truck: ["Прибытие первой машины", "Birinchi mashina kelishi", "首车到达时间"],
   interval: ["Интервал, мин", "Oraliq, daqiqa", "车间隔，分钟"], method: ["Метод заливки", "Quyish usuli", "浇筑方式"],
   manual: ["Ручная заливка", "Qo‘lda quyish", "人工浇筑"], pump: ["Автобетононасос", "Avtobeton nasosi", "混凝土泵车"],
@@ -158,10 +159,11 @@ function render(preserve = false) {
   const previous = document.querySelector("#order");
   const draft = preserve && previous ? Array.from(previous.elements)
     .filter(control => control.name && !control.readOnly)
-    .map(control => [control.closest("fieldset[id]")?.id, control.name,
-      control.multiple ? Array.from(control.selectedOptions, option => option.value) : control.value]) : [];
+    .map(control => [control.closest("fieldset[id]")?.id, control.name, control.value,
+      control.type === "checkbox" ? control.checked : undefined]) : [];
   const addingClient = !document.querySelector("#manual-company")?.hidden;
-  const opened = new Set(Array.from(app.querySelectorAll("details[open]"), detail => detail.dataset.order));
+  const specialOpen = preserve && document.querySelector("#special-picker")?.open;
+  const opened = new Set(Array.from(app.querySelectorAll("details[data-order][open]"), detail => detail.dataset.order));
   const {user, orders, dashboard} = state;
   const plants = user.plant && !demo ? [user.plant] : [1, 2];
   const metric = (label, value, status = "") => `<div class="metric ${status}">${esc(label)}<strong>${esc(value)}</strong></div>`;
@@ -216,18 +218,20 @@ function render(preserve = false) {
   }
   if (user.role === "manager") {
     const setClientMode = bindForm();
-    for (const [group, name, value] of draft) {
+    for (const [group, name, value, checked] of draft) {
       const container = group ? document.getElementById(group) : document.querySelector("#order");
-      const control = container.querySelector(`[name="${CSS.escape(name)}"]`);
-      if (Array.isArray(value)) {
-        for (const option of control.options) option.selected = value.includes(option.value);
-      } else {
-        control.value = value;
-      }
+      const controls = container.querySelectorAll(`[name="${CSS.escape(name)}"]`);
+      const control = checked === undefined ? controls[0] : Array.from(controls).find(input => input.value === value);
+      if (!control) continue;
+      if (checked === undefined) control.value = value;
+      else control.checked = checked;
       if (name === "search") control.oninput();
       else if (control.onchange) control.onchange();
     }
     if (draft.length) setClientMode(addingClient);
+    const specialPicker = document.querySelector("#special-picker");
+    specialPicker.open = Boolean(specialOpen);
+    specialPicker.onchange();
   }
 }
 function formMarkup() {
@@ -244,7 +248,10 @@ function formMarkup() {
     <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="9" pattern="[0-9]{9}"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
-    <div class="grid">${select("grade",productOptions("grade"))}${select("special",productOptions("special"),"multiple")}${select("additive",productOptions("additive"),"")}
+    <div class="grid">${select("grade",productOptions("grade"))}
+    <details id="special-picker"><summary><span>${t("special")}<small id="special-caption">${t("special_choose")}</small></span></summary>
+    <fieldset id="special-options" aria-label="${t("special")}">${productOptions("special").map(([value,label]) => `<label><input type="checkbox" name="special" value="${esc(value)}"><span>${esc(label)}</span></label>`).join("")}</fieldset></details>
+    ${select("additive",productOptions("additive"),"")}
     ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset></fieldset>
     <fieldset class="form-block"><legend>${t("delivery_block")}</legend>
@@ -261,6 +268,10 @@ function bindForm() {
   const lookup = document.querySelector("#lookup");
   const manual = document.querySelector("#manual-company");
   const pump = document.querySelector("#pump");
+  document.querySelector("#special-picker").onchange = () => {
+    const count = form.querySelectorAll('input[name="special"]:checked').length;
+    document.querySelector("#special-caption").textContent = count ? String(count) : t("special_choose");
+  };
   const toggle = (section, enabled) => { section.hidden = section.disabled = !enabled; };
   const clientMode = document.querySelector("#client-mode");
   const contract = form.elements.contract;
