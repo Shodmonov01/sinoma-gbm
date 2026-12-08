@@ -108,7 +108,7 @@ def telegram_user(raw):
     if not TOKEN or not hmac.compare_digest(signature, hmac.new(key, check.encode(), "sha256").hexdigest()):
         raise ValueError("auth")
     if not -30 <= time.time() - int(fields["auth_date"]) <= 600:
-        raise ValueError("auth")
+        raise ValueError("telegram_expired")
     return str(json.loads(fields["user"])["id"])
 
 
@@ -289,20 +289,38 @@ class Handler(BaseHTTPRequestHandler):
                 user = db.execute("INSERT INTO users(name,role,plant) VALUES (?,?,?) RETURNING id", entry).fetchone()
         elif post and path == "/api/login":
             raw = data.get("init", "")
-            if not isinstance(raw, str):
-                raise ValueError("auth")
-            identity = telegram_user(raw) if raw else None
+            code = data.get("invite", "")
+            if not isinstance(raw, str) or not isinstance(code, str) or len(code) > 500:
+                return {"error": "invite_invalid"}, 400
+            code = code.strip()
             db.execute("BEGIN IMMEDIATE")
-            user = db.execute("SELECT * FROM users WHERE telegram=?", (identity,)).fetchone() if identity and not data.get("invite") else None
-            if not user:
-                invite = digest(required(data, "invite"))
-                user = db.execute("SELECT users.* FROM invites JOIN users ON users.id=invites.user_id WHERE token=?", (invite,)).fetchone()
-                if not user or (user["role"] != "plant" and (not identity or user["telegram"])):
-                    return {"error": "auth"}, 403
-                if user["role"] != "plant":
-                    if db.execute("SELECT 1 FROM users WHERE telegram=?", (identity,)).fetchone():
-                        return {"error": "auth"}, 403
+            if code:
+                invite = digest(code)
+                user = db.execute(
+                    "SELECT users.* FROM invites JOIN users ON users.id=invites.user_id WHERE token=?",
+                    (invite,)).fetchone()
+                if not user:
+                    return {"error": "invite_invalid"}, 403
+            else:
+                user = None
+            if not user or user["role"] != "plant":
+                if not raw:
+                    return {"error": "telegram_required"}, 403
+                try:
+                    identity = telegram_user(raw)
+                except (ValueError, KeyError, TypeError) as error:
+                    reason = "telegram_expired" if str(error) == "telegram_expired" else "telegram_invalid"
+                    return {"error": reason}, 401
+                linked = db.execute("SELECT * FROM users WHERE telegram=?", (identity,)).fetchone()
+                if not code:
+                    if not linked:
+                        return {"error": "invite_required"}, 403
+                    user = linked
+                else:
+                    if linked or user["telegram"]:
+                        return {"error": "telegram_linked"}, 403
                     db.execute("UPDATE users SET telegram=? WHERE id=?", (identity, user["id"]))
+            if code:
                 db.execute("DELETE FROM invites WHERE token=?", (invite,))
         if post and path == "/api/login":
             session = secrets.token_urlsafe(32)
@@ -313,13 +331,15 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True}, 200, cookie + ("; Secure" if SECURE else "")
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
         token = cookie.get(cookie_name)
+        if post and path == "/api/logout":
+            if token:
+                db.execute("DELETE FROM sessions WHERE token=?", (digest(token.value),))
+            clear_cookie = f"{cookie_name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+            return {"ok": True}, 200, clear_cookie + ("; Secure" if SECURE else "")
         user = db.execute("SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?",
                           (digest(token.value), int(time.time()))).fetchone() if token else None
         if not user:
             return {"error": "auth"}, 401
-        if post and path == "/api/logout":
-            db.execute("DELETE FROM sessions WHERE token=?", (digest(token.value),))
-            return {"ok": True}, 200, f"{cookie_name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + ("; Secure" if SECURE else "")
         role = user["role"]
         if not post and path == "/api/state":
             where, args = {"manager": ("WHERE manager=?", (user["id"],)),

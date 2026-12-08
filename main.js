@@ -34,7 +34,19 @@ const words = {
   catalog_hint: ["Выберите компанию и проект из справочника.", "Kompaniya va loyihani ma’lumotnomadan tanlang.", "从名录中选择公司和项目。"],
   no_matches: ["Компания не найдена", "Kompaniya topilmadi", "未找到公司"],
   no_projects: ["У компании нет проектов в справочнике", "Kompaniyaning loyihalari topilmadi", "该公司在名录中没有项目"],
-  telegram_login: ["Менеджеры и руководители входят через Telegram. Диспетчерская может войти здесь.", "Menejer va rahbarlar Telegram orqali kiradi. Dispetcher bu yerda kirishi mumkin.", "经理和主管通过 Telegram 登录。调度员可在此登录。"],
+  work_access: ["Рабочий вход", "Ishchi kirish", "正式登录"],
+  demo_access: ["Вход в демо", "Demoga kirish", "演示登录"],
+  open_demo: ["Открыть демо", "Demoni ochish", "打开演示"],
+  demo_help: ["Тестовые пароли: manager1, dispatcher или owner.", "Sinov parollari: manager1, dispatcher yoki owner.", "演示密码：manager1、dispatcher 或 owner。"],
+  telegram_login: ["Менеджеры и руководители входят через Telegram. Диспетчерская может войти здесь по приглашению.", "Menejer va rahbarlar Telegram orqali kiradi. Dispetcher bu yerda taklif kodi orqali kirishi mumkin.", "经理和主管通过 Telegram 登录。调度员可使用邀请码登录。"],
+  telegram_continue: ["Войти через Telegram", "Telegram orqali kirish", "通过 Telegram 登录"],
+  invite_invalid: ["Код приглашения неверный или уже использован.", "Taklif kodi noto‘g‘ri yoki ishlatilgan.", "邀请码无效或已使用。"],
+  invite_required: ["Первый вход требует кода приглашения.", "Birinchi kirish uchun taklif kodi kerak.", "首次登录需要邀请码。"],
+  telegram_required: ["Для этого приглашения откройте приложение через @sinoma_bot.", "Bu taklif uchun ilovani @sinoma_bot orqali oching.", "请通过 @sinoma_bot 打开应用以使用此邀请码。"],
+  telegram_expired: ["Проверка Telegram устарела. Закройте мини‑апп и откройте его заново через бота.", "Telegram tekshiruvi eskirgan. Mini-ilovani yoping va bot orqali qayta oching.", "Telegram 验证已过期。请关闭小程序并通过机器人重新打开。"],
+  telegram_invalid: ["Не удалось подтвердить аккаунт Telegram. Закройте мини‑апп и откройте его заново через бота.", "Telegram hisobini tasdiqlab bo‘lmadi. Mini-ilovani yoping va bot orqali qayta oching.", "无法验证 Telegram 账号。请关闭小程序并通过机器人重新打开。"],
+  telegram_linked: ["У этого Telegram-аккаунта уже есть привязка. Войдите через Telegram без кода.", "Bu Telegram hisobi allaqachon bog‘langan. Taklif kodisiz Telegram orqali kiring.", "此 Telegram 账号已绑定。请直接通过 Telegram 登录。"],
+  signed_out: ["Вы вышли из аккаунта.", "Hisobdan chiqdingiz.", "您已退出登录。"],
   invalid_field: ["Проверьте поле", "Maydonni tekshiring", "请检查字段"],
   invalid_login: ["Не удалось войти. Проверьте код или пароль.", "Kirish amalga oshmadi. Kod yoki parolni tekshiring.", "登录失败，请检查邀请码或密码。"],
   status_changed: ["Статус уже изменён. Список обновлён.", "Holat allaqachon o‘zgargan. Ro‘yxat yangilandi.", "状态已更新，列表已刷新。"],
@@ -52,13 +64,20 @@ const words = {
 };
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
-const demo = new URLSearchParams(location.search).get("demo") === "1";
-if (demo) document.querySelector("header strong").textContent += " · DEMO";
+let demo = new URLSearchParams(location.search).get("demo") === "1";
+const brand = document.querySelector("header strong");
+const demoPasswords = new Set(["manager1", "dispatcher", "owner"]);
+const manualLogoutKey = "sinoma-work-signed-out";
+brand.textContent = demo ? "SINOMA GBM · DEMO" : "SINOMA GBM";
 const language = document.querySelector("#language");
 language.value = localStorage.getItem("language") || "0";
 let state;
 let pendingOrderId;
 let submitting = false;
+let stateRequest = 0;
+let authBusy = false;
+let needsInvite = false;
+let authNotice;
 const t = key => words[key]?.[Number(language.value)] || key;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const option = (value, label = value) => `<option value="${esc(value)}">${esc(label)}</option>`;
@@ -124,36 +143,106 @@ async function api(path, data) {
   return result;
 }
 const init = () => window.Telegram?.WebApp?.initData || "";
+function showAuthNotice(key) {
+  authNotice = key;
+  notice.textContent = key ? t(key) : "";
+  notice.classList.toggle("auth-error", Boolean(key && key !== "signed_out"));
+}
+function setMode(demoMode) {
+  demo = demoMode;
+  state = null;
+  needsInvite = false;
+  pendingOrderId = undefined;
+  showAuthNotice();
+  const url = new URL(location.href);
+  if (demo) url.searchParams.set("demo", "1");
+  else url.searchParams.delete("demo");
+  history.replaceState(history.state, "", url);
+  brand.textContent = demo ? "SINOMA GBM · DEMO" : "SINOMA GBM";
+}
 function fail(error, target = notice) {
   const fieldName = error.status === 400 && words[error.message] ? t(error.message) : "";
   target.textContent = fieldName ? `${t("invalid_field")} «${fieldName}»` : t("error");
 }
 async function load(auto = false, preserve = false) {
+  const request = ++stateRequest;
   try {
-    state = await api("state");
+    const result = await api("state");
+    if (request !== stateRequest) return;
+    state = result;
+    if (authNotice) showAuthNotice();
     render(preserve);
   } catch (error) {
+    if (request !== stateRequest) return;
     if (error.status !== 401) return fail(error);
     state = null;
-    if (!demo && auto && init()) {
-      try { await api("login", {init: init(), invite: ""}); return load(); } catch {}
+    if (!demo && auto && init() && localStorage.getItem(manualLogoutKey) !== "1") {
+      try {
+        await api("login", {init: init(), invite: ""});
+        if (request !== stateRequest) return;
+        showAuthNotice();
+        return load();
+      } catch (error) {
+        if (request !== stateRequest) return;
+        needsInvite = error.message === "invite_required";
+        if (!needsInvite) showAuthNotice(words[error.message] ? error.message : "error");
+      }
     }
     renderLogin();
   }
 }
 function renderLogin() {
-  app.innerHTML = `<section class="login-panel"><h1>${t("title")}</h1>${!demo && !init() ? `<p class="hint">${t("telegram_login")}</p>` : ""}<form class="grid">${field(demo ? "password" : "invite", demo ? "password" : "text", 'required autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form></section>`;
-  app.querySelector("form").onsubmit = async event => {
-    event.preventDefault();
+  const codeName = demo ? "password" : "invite";
+  const help = demo ? "demo_help" : needsInvite ? "invite_required" : !init() ? "telegram_login" : "";
+  app.innerHTML = `<section class="login-panel"><h1>${t(demo ? "demo_access" : "work_access")}</h1>
+    ${help ? `<p class="hint">${t(help)}</p>` : ""}
+    ${!demo && init() && !needsInvite ? `<button id="telegram-login" type="button">${t("telegram_continue")}</button>` : ""}
+    <form class="grid">${field(codeName, "password", 'required autocomplete="off" autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form>
+    <button id="switch-mode" class="secondary" type="button">${t(demo ? "work_access" : "open_demo")}</button></section>`;
+  app.querySelectorAll("button").forEach(button => { button.disabled = authBusy; });
+  document.querySelector("#switch-mode").onclick = async () => {
+    if (authBusy) return;
+    setMode(!demo);
+    authBusy = true;
+    renderLogin();
     try {
-      await api("login", {init: demo ? "" : init(), invite: event.currentTarget.elements[demo ? "password" : "invite"].value});
-      notice.textContent = "";
       await load();
-    } catch (error) {
-      if (error.status === 400 || error.status === 403) notice.textContent = t("invalid_login");
-      else fail(error);
+    } finally {
+      authBusy = false;
+      app.querySelectorAll(".login-panel button").forEach(button => { button.disabled = false; });
     }
   };
+  const telegramButton = document.querySelector("#telegram-login");
+  if (telegramButton) telegramButton.onclick = () => signIn("");
+  app.querySelector("form").onsubmit = async event => {
+    event.preventDefault();
+    await signIn(event.currentTarget.elements[codeName].value.trim());
+  };
+}
+async function signIn(code) {
+  if (authBusy) return;
+  if (!demo && demoPasswords.has(code.toLowerCase())) {
+    setMode(true);
+    renderLogin();
+  }
+  authBusy = true;
+  app.querySelectorAll("button").forEach(button => { button.disabled = true; });
+  try {
+    await api("login", {init: demo ? "" : init(), invite: code});
+    if (!demo) localStorage.removeItem(manualLogoutKey);
+    needsInvite = false;
+    showAuthNotice();
+    await load();
+  } catch (error) {
+    needsInvite = error.message === "invite_required";
+    const message = words[error.message] ? error.message :
+      error.status === 400 || error.status === 403 ? "invalid_login" : "error";
+    showAuthNotice(message);
+    if (needsInvite || message === "telegram_linked") renderLogin();
+  } finally {
+    authBusy = false;
+    app.querySelectorAll(".login-panel button").forEach(button => { button.disabled = false; });
+  }
 }
 function render(preserve = false) {
   const previous = document.querySelector("#order");
@@ -181,9 +270,29 @@ function render(preserve = false) {
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
       ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}</details>`).join("") : `<p class="empty">${t("empty")}</p>`}`;
-  document.querySelector("#refresh").onclick = () => load(false, true);
-  document.querySelector("#logout").onclick = async () => {
-    try { await api("logout", {}); pendingOrderId = undefined; notice.textContent = ""; await load(); } catch (error) { fail(error); }
+  document.querySelector("#refresh").onclick = () => { if (!authBusy) load(false, true); };
+  document.querySelector("#logout").onclick = async event => {
+    if (authBusy || submitting) return;
+    const button = event.currentTarget;
+    authBusy = true;
+    button.disabled = true;
+    ++stateRequest;
+    if (!demo) localStorage.setItem(manualLogoutKey, "1");
+    try {
+      await api("logout", {});
+      state = null;
+      needsInvite = false;
+      pendingOrderId = undefined;
+      authBusy = false;
+      showAuthNotice("signed_out");
+      renderLogin();
+      window.scrollTo(0, 0);
+    } catch (error) {
+      fail(error);
+    } finally {
+      authBusy = false;
+      button.disabled = false;
+    }
   };
   for (const button of app.querySelectorAll("[data-status]")) {
     button.onclick = async () => {
@@ -359,7 +468,9 @@ function bindForm() {
 language.onchange = () => {
   localStorage.setItem("language", language.value);
   document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
-  if (state) render(true); else renderLogin();
+  if (authNotice) showAuthNotice(authNotice);
+  if (state && !authBusy) render(true);
+  else if (!state) renderLogin();
 };
 document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
 function initializeTelegram(webApp) {
