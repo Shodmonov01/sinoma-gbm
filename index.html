@@ -49,6 +49,12 @@ h2{font-size:19px;letter-spacing:-.02em}h3{font-size:16px;margin:0 0 14px}
 .primary-link{display:inline-flex;align-items:center;min-height:44px;border-radius:11px;padding:0 15px;font-weight:750;text-decoration:none}
 .dashboard{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));margin-bottom:16px}.dashboard section{margin:0}
 .days,.volumes{display:grid;gap:6px;grid-template-columns:repeat(5,minmax(0,1fr))}.volumes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.plant-columns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.plant-column{border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0}
+.plant-column h3{margin:0 0 6px;font-size:14px}
+.plant-column .volumes{grid-template-columns:1fr}
+.plant-column .metric{display:flex;align-items:center;justify-content:space-between;gap:4px;text-align:start}
+.plant-column .metric strong{margin:0;white-space:nowrap;font-size:14px}
 .metric{min-width:0;padding:9px 6px;border-radius:10px;background:#edf3ee;text-align:center;color:var(--muted);font-size:clamp(10px,2.8vw,13px);overflow-wrap:anywhere}
 .metric strong{color:var(--ink);font-size:clamp(15px,4vw,24px);font-variant-numeric:tabular-nums;margin-top:4px}
 .metric.accepted,.status.accepted{background:#e2f4e7;color:#215c38}.metric.rejected,.status.rejected{background:#fcebe7;color:#8b382b}.metric.pending,.status.pending{background:#fff2d8;color:#75520a}

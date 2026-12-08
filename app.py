@@ -129,14 +129,21 @@ def order(db, user, data):
     if not math.isfinite(volume) or volume <= 0 or int(data["interval"]) <= 0:
         raise ValueError("volume")
     datetime.strptime(required(data, "first_truck"), "%H:%M")
-    for field in ("grade", "distance"):
-        if data[field] not in catalog[field]:
-            raise ValueError(field)
-    if data.get("distance_km") not in ("", None):
-        distance_km = float(data["distance_km"])
-        if not math.isfinite(distance_km) or distance_km < 0:
-            raise ValueError("distance_km")
-        data["distance_km"] = distance_km
+    if data["grade"] not in catalog["grade"]:
+        raise ValueError("grade")
+    distance_km = float(required(data, "distance_km").replace(",", "."))
+    if not math.isfinite(distance_km) or distance_km < 0:
+        raise ValueError("distance_km")
+    data["distance_km"] = distance_km
+    for field in ("distance", "lat", "lon"):
+        data.pop(field, None)
+    if data.get("map_url"):
+        link = required(data, "map_url")
+        url = urlsplit(link)
+        if (url.scheme != "https" or not url.hostname or url.username is not None
+                or any(char.isspace() for char in link) or "\\" in link):
+            raise ValueError("map_url")
+        data["map_url"] = link
     if data.get("additive") and data["additive"] not in catalog["additive"]:
         raise ValueError("additive")
     special = data.get("special", [])
@@ -155,10 +162,6 @@ def order(db, user, data):
     else:
         for field in ("boom", "pump_provider", "pump_time"):
             data.pop(field, None)
-    lat, lon = data.get("lat"), data.get("lon")
-    if lat or lon:
-        if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
-            raise ValueError("location")
     data["manager"] = user["name"]
     db.execute("BEGIN IMMEDIATE")
     customer = db.execute("SELECT name, projects FROM customers WHERE inn=?", (inn,)).fetchone()
@@ -173,9 +176,14 @@ def order(db, user, data):
         db.execute("INSERT INTO customers VALUES (?,?,?)",
                    (inn, data["company"], json.dumps([project], ensure_ascii=False)))
     data.update(inn=inn, project=project)
-    suffix = f"-{request_date:%y-%m-%d}-{plant}"
-    sequence = db.execute("SELECT COUNT(*) AS total FROM orders WHERE number LIKE ?", ("%" + suffix,)).fetchone()["total"] + 1
-    number = f"F{sequence:03d}{suffix}"
+    prefix = f"F{plant:02d}-{request_date:%y-%m-%d}-"
+    legacy_suffix = f"-{request_date:%y-%m-%d}-{plant}"
+    previous = db.execute("SELECT number FROM orders WHERE plant=? AND (number LIKE ? OR number LIKE ?)",
+                          (plant, prefix + "%", "F%" + legacy_suffix))
+    sequences = (row["number"][len(prefix):] if row["number"].startswith(prefix)
+                 else row["number"][1:-len(legacy_suffix)] for row in previous)
+    sequence = max((int(value) for value in sequences if value.isascii() and value.isdigit()), default=0) + 1
+    number = f"{prefix}{sequence}"
     db.execute("INSERT INTO orders VALUES (?,?,?,?,?,'pending',?)",
                (number, user["id"], plant, delivery.isoformat(), volume, json.dumps(data, ensure_ascii=False)))
     return {"number": number}
@@ -271,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         role = user["role"]
         if not post and path == "/api/state":
             where, args = {"manager": ("WHERE manager=?", (user["id"],)),
-                           "plant": ("WHERE plant=?", (user["plant"],)),
+                           "plant": ("", ()) if demo else ("WHERE plant=?", (user["plant"],)),
                            "lead": ("", ())}[role]
             rows = db.execute(f"SELECT * FROM orders {where} ORDER BY delivery DESC, number DESC", args)
             orders = [dict(row, data=json.loads(row["data"])) for row in rows]
@@ -294,14 +302,16 @@ class Handler(BaseHTTPRequestHandler):
             return dict(user={k: user[k] for k in ("role", "plant", "name")}, orders=orders,
                         dashboard=dashboard, today=today.isoformat(), catalog=catalog), 200
         if post and path == "/api/orders" and role == "manager":
-            if demo and str(data.get("plant")) != "1":
-                return {"error": "plant"}, 400
             return order(db, user, data), 201
         if post and path == "/api/status" and role == "plant":
             if data.get("status") not in ("accepted", "rejected"):
                 raise ValueError("status")
-            changed = db.execute("UPDATE orders SET status=? WHERE number=? AND plant=? AND status='pending'",
-                                 (data["status"], data["number"], user["plant"])).rowcount
+            query = "UPDATE orders SET status=? WHERE number=? AND status='pending'"
+            params = (data["status"], data["number"])
+            if not demo:
+                query += " AND plant=?"
+                params += (user["plant"],)
+            changed = db.execute(query, params).rowcount
             return ({"ok": True}, 200) if changed else ({"error": "status"}, 409)
         return {"error": "access"}, 403
 

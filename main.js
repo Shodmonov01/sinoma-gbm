@@ -21,16 +21,16 @@ const words = {
   pour_location: ["Место заливки", "Quyish joyi", "浇筑位置"], slump: ["Конус осадки", "Konus cho‘kishi", "坍落度"],
   contact: ["Контактное лицо", "Aloqa uchun shaxs", "联系人"], phone: ["Телефон", "Telefon", "电话"],
   distance: ["Расстояние от завода", "Zavoddan masofa", "距工厂距离"], notes: ["Примечания", "Izohlar", "备注"],
-  distance_km: ["Точное расстояние, км", "Aniq masofa, km", "实际距离，公里"],
+  distance_km: ["Расстояние от завода, км", "Zavoddan masofa, km", "距工厂距离，公里"],
+  map_url: ["Ссылка на карту", "Xarita havolasi", "地图链接"],
   telegram: ["Текст для Telegram", "Telegram uchun matn", "Telegram 消息"],
-  copy: ["Копировать", "Nusxalash", "复制"], copied: ["Текст скопирован", "Matn nusxalandi", "已复制"],
+  copied: ["Текст скопирован", "Matn nusxalandi", "已复制"],
   copy_manual: ["Текст выделен. Скопируйте его вручную.", "Matn belgilandi. Uni qo‘lda nusxalang.", "文本已选中，请手动复制。"],
   add_client: ["Добавить клиента", "Mijoz qo‘shish", "添加客户"],
   pick_client: ["Выбрать из списка", "Ro‘yxatdan tanlash", "从列表选择"],
   save_client: ["Клиент появится в списке после отправки заявки.", "Buyurtma yuborilgach, mijoz ro‘yxatga qo‘shiladi.", "提交订单后，客户将加入列表。"],
   map: ["Открыть на карте", "Xaritada ochish", "在地图中打开"],
-  lat: ["Широта", "Kenglik", "纬度"], lon: ["Долгота", "Uzunlik", "经度"],
-  geo: ["Моё местоположение", "Joylashuvim", "我的位置"],
+  copy_telegram: ["Скопировать для Telegram", "Telegram uchun nusxalash", "复制到 Telegram"],
   pending: ["В обработке", "Ko‘rib chiqilmoqda", "处理中"], accepted: ["Принято", "Qabul qilindi", "已接受"],
   rejected: ["Отказано", "Rad etildi", "已拒绝"], accept: ["Принять", "Qabul qilish", "接受"],
   reject: ["Отказать", "Rad etish", "拒绝"], save: ["Отправить", "Yuborish", "提交"],
@@ -56,6 +56,14 @@ const field = (key, type = "text", attrs = "required") => `<label>${t(key)}<inpu
 const select = (key, values, attrs = "required") => `<label>${t(key)}<select name="${key}" ${attrs}>${option("", "—")}${options(values)}</select></label>`;
 
 function mapUrl(data) {
+  if (data.map_url) {
+    try {
+      const url = new URL(data.map_url);
+      return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
   if ([data.lat, data.lon].some(value => value == null || value === "")) return "";
   const lat = Number(data.lat);
   const lon = Number(data.lon);
@@ -137,21 +145,21 @@ function render(preserve = false) {
   const addingClient = !document.querySelector("#manual-company")?.hidden;
   const opened = new Set(Array.from(app.querySelectorAll("details[open]"), detail => detail.dataset.order));
   const {user, orders, dashboard} = state;
-  const plants = user.plant || demo ? [user.plant || 1] : [1, 2];
+  const plants = user.plant && !demo ? [user.plant] : [1, 2];
   const metric = (label, value, status = "") => `<div class="metric ${status}">${esc(label)}<strong>${esc(value)}</strong></div>`;
   const locale = ["ru", "uz", "zh"][Number(language.value)];
   const shortDate = new Intl.DateTimeFormat(locale, {day:"numeric",month:"short",timeZone:"UTC"});
   app.innerHTML = `<section class="hero"><div><div class="toolbar"><strong>${esc(user.name)}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
     <h1>${t("title")}</h1></div>${user.role === "manager" ? `<a class="primary-link" href="#new-order">${t("create")}</a>` : ""}</section>
     <div class="dashboard"><section><h2>${t("days")}</h2><div class="days">${Object.entries(dashboard.days).map(([day,count]) => metric(shortDate.format(new Date(day)),count)).join("")}</div></section>
-    <section><h2>${t("tomorrow")}</h2><div class="volumes">${plants.flatMap(p => ["accepted","rejected","pending"].map(s => metric(`${t("plant")} ${p} · ${t(s)}`, (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s))).join("")}</div></section></div>
+    <section><h2>${t("tomorrow")}</h2><div class="plant-columns">${plants.map(p => `<div class="plant-column"><h3>${t("plant")} №${p}</h3><div class="volumes">${["accepted","rejected","pending"].map(s => metric(t(s), (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s)).join("")}</div></div>`).join("")}</div></section></div>
     ${user.role === "manager" ? formMarkup() : ""}
     <h2 class="section-title">${t("order_list")}</h2>
     ${orders.length ? orders.map(row => `<details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company)}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
-      <dl>${Object.entries(row.data).filter(([, v]) => v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd></div>`).join("")}</dl>
+      <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd></div>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
-      <label>${t("telegram")}<textarea rows="5" readonly>${esc(telegramText(row))}</textarea></label>
-      <p><button type="button" data-copy>${t("copy")}</button></p>
+      <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
+      <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
       ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div>` : ""}</details>`).join("") : `<p class="empty">${t("empty")}</p>`}`;
   document.querySelector("#refresh").onclick = () => load(false, true);
   document.querySelector("#logout").onclick = async () => {
@@ -172,6 +180,7 @@ function render(preserve = false) {
         await navigator.clipboard.writeText(textarea.value);
         button.textContent = t("copied");
       } catch {
+        textarea.hidden = false;
         textarea.focus();
         textarea.select();
         button.textContent = t("copy_manual");
@@ -201,7 +210,7 @@ function formMarkup() {
   ]);
   return `<section id="new-order"><h2>${t("create")}</h2><form id="order">
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
-    <div class="grid">${demo ? '<input type="hidden" name="plant" value="1">' : select("plant", [[1,1],[2,2]])}${select("contract", ["yes","no"])}
+    <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
     ${field("manager","text",`disabled value="${esc(user.name)}"`)}</div>
     <fieldset id="lookup" class="grid">${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}<datalist id="client-projects"></datalist></fieldset>
@@ -212,15 +221,16 @@ function formMarkup() {
     ${field("volume","number",'required min="0.001" step="any"')}${field("first_truck","time")}${field("interval","number",'required min="1"')}${select("method",["manual","pump"])}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset></fieldset>
     <fieldset class="form-block"><legend>${t("delivery_block")}</legend>
-    <div class="grid">${field("address")}${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}${select("distance",catalog.distance)}
-    ${field("distance_km","number",'min="0" step="any"')}
-    ${field("lat","number",'step="any" min="-90" max="90"')}${field("lon","number",'step="any" min="-180" max="180"')}
+    <div class="grid">${field("address")}${field("pour_location")}${field("slump")}${field("contact")}${field("phone","tel")}
+    ${field("distance_km","text",'required inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" placeholder="17"')}
+    ${field("map_url","url",'maxlength="500" pattern="https://.+" placeholder="https://yandex.com/maps/..."')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
-    <p><button type="button" id="geo">${t("geo")}</button></p></fieldset>
+    </fieldset>
     <div class="form-actions"><button type="submit">${t("save")}</button></div></form></section>`;
 }
 function bindForm() {
   const form = document.querySelector("#order");
+  form.elements.contract.value = "no";
   const lookup = document.querySelector("#lookup");
   const manual = document.querySelector("#manual-company");
   const pump = document.querySelector("#pump");
@@ -254,13 +264,6 @@ function bindForm() {
     company.onchange();
   };
   search.oninput();
-  document.querySelector("#geo").onclick = () => {
-    if (!navigator.geolocation) return fail(new Error("GPS"));
-    navigator.geolocation.getCurrentPosition(({coords}) => {
-      form.elements.lat.value = coords.latitude;
-      form.elements.lon.value = coords.longitude;
-    }, () => fail(new Error("GPS")));
-  };
   form.onsubmit = async event => {
     event.preventDefault();
     const values = new FormData(form);
