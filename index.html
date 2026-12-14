@@ -103,6 +103,13 @@ summary::-webkit-details-marker{display:none}.order-company{display:block;font-w
 .status{border-radius:20px;padding:6px 9px;font-size:12px;font-weight:700;white-space:nowrap}.status::after{content:"  +"}details[open] .status::after{content:"  −"}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px;margin:16px 0}.order-field{background:var(--canvas);border-radius:10px;padding:10px;min-width:0}dt{font-size:12px;color:var(--muted)}dd{margin:3px 0 0}
 [data-status=rejected]{background:#fcebe7;color:#8b382b}.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed #adbfaf;border-radius:14px}
+#order-filters,.order-card{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:14px;margin-bottom:10px}
+#order-filters button{margin-top:10px}
+#order-filters label:has([name=find_orders]){grid-column:1/-1}
+#order-filters input,#order-filters select{min-inline-size:0;inline-size:100%}
+.order-card details{margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
+.order-card .order-actions{margin-top:10px}
+@media(max-width:520px){.order-card .order-actions button{flex:1}}
 .login-panel{max-width:440px;margin:clamp(18px,9vh,90px) auto;padding:clamp(20px,6vw,36px);border-top:5px solid #77ab4c}.login-panel h1{margin-bottom:25px}.login-panel .grid{grid-template-columns:1fr}
 .login-panel #switch-mode,.login-panel #telegram-login{width:100%;margin-top:12px}
 .login-panel #telegram-login{margin:0 0 16px}

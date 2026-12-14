@@ -1,3 +1,5 @@
+import {demoApi} from "./demo.js";
+
 const words = {
   client_block: ["Клиент и проект", "Mijoz va loyiha", "客户与项目"],
   concrete_block: ["Бетон и подача", "Beton va quyish", "混凝土与浇筑"],
@@ -61,6 +63,17 @@ const words = {
   refresh: ["Обновить", "Yangilash", "刷新"], empty: ["Заявок пока нет", "Buyurtmalar yo‘q", "暂无订单"],
   error: ["Не удалось выполнить операцию", "Amal bajarilmadi", "操作失败"],
   saved: ["Заявка отправлена", "Buyurtma yuborildi", "订单已提交"],
+  edit: ["Изменить", "Tahrirlash", "编辑"],
+  editing: ["Редактирование заявки", "Buyurtmani tahrirlash", "编辑订单"],
+  save_changes: ["Сохранить изменения", "O‘zgarishlarni saqlash", "保存更改"],
+  updated: ["Изменения сохранены", "O‘zgarishlar saqlandi", "更改已保存"],
+  cancel: ["Отмена", "Bekor qilish", "取消"],
+  find_orders: ["Поиск по номеру, компании, проекту или телефону", "Raqam, kompaniya, loyiha yoki telefon bo‘yicha qidirish", "按订单号、公司、项目或电话搜索"],
+  status: ["Статус", "Holat", "状态"],
+  delivery_from: ["Поставка с", "Yetkazish sanasi — dan", "交付起始日期"],
+  delivery_to: ["Поставка по", "Yetkazish sanasi — gacha", "交付截止日期"],
+  reset_filters: ["Сбросить фильтры", "Filtrlarni tozalash", "清除筛选"],
+  no_results: ["Заявки не найдены", "Buyurtmalar topilmadi", "未找到订单"],
 };
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
@@ -73,6 +86,8 @@ const language = document.querySelector("#language");
 language.value = localStorage.getItem("language") || "0";
 let state;
 let pendingOrderId;
+let editingOrder;
+let filters = {};
 let submitting = false;
 let stateRequest = 0;
 let authBusy = false;
@@ -122,7 +137,7 @@ function telegramText(row) {
     ...["pour_location", "grade", "slump"].map(labeled),
     line("特殊等级 / Специальные марки", d.special?.join(", ")),
     line("添加剂 / Добавка", d.additive),
-    line("浇筑方式 / Метод заливки", d.method === "pump" ? "泵送 / Автобетононасос" : "人工 / Ручная"),
+    line("浇筑方式 / Метод заливки", d.method === "pump" ? "泵送 / Автобетононасос" : d.method === "manual" ? "人工 / Ручная" : ""),
     d.method === "pump" && line("泵车 / Насос", [d.boom, d.pump_provider === "plant" ? "工厂 / Завод" : "客户 / Клиент", d.pump_time].filter(Boolean).join(" · ")),
     line("计划方量 / Объём", `${row.volume} м³`),
     line("离站距离 / Расстояние", [distance, plant].filter(Boolean).join(" · ")),
@@ -135,7 +150,8 @@ function telegramText(row) {
 }
 
 async function api(path, data) {
-  const response = await fetch("/api/" + (demo ? "demo-" : "") + path, data === undefined ? {} : {
+  if (demo) return demoApi(path, data);
+  const response = await fetch("/api/" + path, data === undefined ? {} : {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
   });
   const result = await response.json().catch(() => ({}));
@@ -153,6 +169,8 @@ function setMode(demoMode) {
   state = null;
   needsInvite = false;
   pendingOrderId = undefined;
+  editingOrder = undefined;
+  filters = {};
   showAuthNotice();
   const url = new URL(location.href);
   if (demo) url.searchParams.set("demo", "1");
@@ -264,12 +282,25 @@ function render(preserve = false) {
     <section><h2>${t("tomorrow")}</h2><div class="plant-columns">${plants.map(p => `<div class="plant-column"><h3>${t("plant")} №${p}</h3><div class="volumes">${["accepted","rejected","pending"].map(s => metric(t(s), (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s)).join("")}</div></div>`).join("")}</div></section></div>
     ${user.role === "manager" ? formMarkup() : ""}
     <h2 class="section-title">${t("order_list")}</h2>
-    ${orders.length ? orders.map(row => `<details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company)}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery)} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
+    <form id="order-filters"><div class="grid">
+      ${field("find_orders", "search", "")}
+      ${select("plant", plants.map(plant => [plant, plant]), "")}
+      ${select("status", ["pending", "accepted", "rejected"], "")}
+      ${select("grade", [...new Set(orders.map(row => row.data.grade).filter(Boolean))].sort(), "")}
+      ${select("method", ["manual", "pump"], "")}
+      ${field("delivery_from", "date", "")}${field("delivery_to", "date", "")}
+    </div><button type="reset" class="secondary">${t("reset_filters")}</button></form>
+    ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || "—")}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery || "—")} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
       <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(k === "manager" ? profileName({name:v, name_zh:row.data.manager_zh}) : t(v))}</dd></div>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
-      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}</details>`).join("") : `<p class="empty">${t("empty")}</p>`}`;
+      </details>
+      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button type="button" data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button type="button" data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}
+      ${demo && user.role === "manager" ? `<div class="order-actions"><button type="button" class="secondary" data-edit="${esc(row.number)}">${t("edit")}</button></div>` : ""}
+    </article>`).join("") : `<p class="empty">${t("empty")}</p>`}
+    <p id="no-results" class="empty" hidden>${t("no_results")}</p>`;
+  bindFilters(orders);
   document.querySelector("#refresh").onclick = () => { if (!authBusy) load(false, true); };
   document.querySelector("#logout").onclick = async event => {
     if (authBusy || submitting) return;
@@ -283,6 +314,8 @@ function render(preserve = false) {
       state = null;
       needsInvite = false;
       pendingOrderId = undefined;
+      editingOrder = undefined;
+      filters = {};
       authBusy = false;
       showAuthNotice("signed_out");
       renderLogin();
@@ -295,18 +328,32 @@ function render(preserve = false) {
       button.disabled = false;
     }
   };
+  for (const button of app.querySelectorAll("[data-edit]")) {
+    button.onclick = () => {
+      if (submitting) return;
+      editingOrder = orders.find(row => row.number === button.dataset.edit);
+      pendingOrderId = undefined;
+      render();
+      document.querySelector("#new-order h2").focus();
+    };
+  }
   for (const button of app.querySelectorAll("[data-status]")) {
     button.onclick = async () => {
-      const actions = button.closest("details").querySelectorAll("[data-status]");
+      const card = button.closest(".order-card");
+      const actions = card.querySelectorAll("[data-status]");
       actions.forEach(action => { action.disabled = true; });
-      try { await api("status", button.dataset); await load(); }
+      try {
+        await api("status", button.dataset);
+        await load();
+        notice.textContent = t(button.dataset.status) + " · " + button.dataset.number;
+      }
       catch (error) {
         if (error.status === 409) {
           notice.textContent = t("status_changed");
           await load();
           notice.scrollIntoView({block:"nearest"});
         } else {
-          fail(error, button.closest("details").querySelector("[data-order-feedback]"));
+          fail(error, card.querySelector("[data-order-feedback]"));
           actions.forEach(action => { action.disabled = false; });
         }
       }
@@ -328,6 +375,7 @@ function render(preserve = false) {
   }
   if (user.role === "manager") {
     const setClientMode = bindForm();
+    if (!draft.length && editingOrder) populateEdit(editingOrder, setClientMode);
     for (const [group, name, value, checked] of draft) {
       const container = group ? document.getElementById(group) : document.querySelector("#order");
       const controls = container.querySelectorAll(`[name="${CSS.escape(name)}"]`);
@@ -344,12 +392,72 @@ function render(preserve = false) {
     specialPicker.onchange();
   }
 }
+function bindFilters(orders) {
+  const form = document.querySelector("#order-filters");
+  for (const [name, value] of Object.entries(filters)) form.elements[name].value = value;
+  const update = () => {
+    filters = Object.fromEntries(new FormData(form));
+    const query = filters.find_orders.trim().toLowerCase().split(/\s+/);
+    let count = 0;
+    const cards = app.querySelectorAll(".order-card");
+    for (const [index, row] of orders.entries()) {
+      const {data} = row;
+      const text = [row.number, data.company, data.inn, data.project, data.address, data.contact,
+        data.phone, String(data.phone || "").replace(/\D/g, "")].join(" ").toLowerCase();
+      const matches = query.every(word => text.includes(word)) &&
+        (!filters.plant || String(row.plant) === filters.plant) &&
+        (!filters.status || row.status === filters.status) &&
+        (!filters.grade || data.grade === filters.grade) &&
+        (!filters.method || data.method === filters.method) &&
+        (!filters.delivery_from || row.delivery >= filters.delivery_from) &&
+        (!filters.delivery_to || (row.delivery && row.delivery <= filters.delivery_to));
+      cards[index].hidden = !matches;
+      if (matches) count++;
+    }
+    document.querySelector("#no-results").hidden = !orders.length || count > 0;
+    form.querySelector("button").disabled = !Object.values(filters).some(Boolean);
+  };
+  form.oninput = update;
+  form.onchange = update;
+  form.onsubmit = event => event.preventDefault();
+  form.onreset = () => queueMicrotask(update);
+  update();
+}
+
+function populateEdit(row, setClientMode) {
+  const form = document.querySelector("#order");
+  const {data} = row;
+  const contract = form.elements.contract;
+  contract.value = data.contract || "no";
+  contract.onchange();
+  const catalogClient = contract.value === "yes";
+  setClientMode(!catalogClient);
+  if (catalogClient) {
+    const company = form.querySelector('#lookup [name="company"]');
+    company.value = data.inn;
+    company.onchange();
+    form.elements.contract_project.value = data.project;
+  } else {
+    for (const key of ["company", "inn", "project"]) {
+      form.querySelector(`#manual-company [name="${key}"]`).value = data[key] ?? "";
+    }
+  }
+  const skip = new Set(["company", "inn", "project", "contract", "contract_project", "special", "manager", "search"]);
+  for (const control of form.elements) {
+    if (control.name && !skip.has(control.name)) control.value = data[control.name] ?? "";
+  }
+  form.elements.method.onchange();
+  form.querySelectorAll('[name="special"]').forEach(control => {
+    control.checked = (data.special || []).includes(control.value);
+  });
+}
+
 function formMarkup() {
   const {catalog, today, user} = state;
   const productOptions = key => catalog[key].map(value => [
     value, Number(language.value) === 2 ? catalog.zh?.[key]?.[value] || value : value,
   ]);
-  return `<section id="new-order"><h2>${t("create")}</h2><form id="order">
+  return `<section id="new-order"><h2 tabindex="-1">${editingOrder ? t("editing") + " · " + esc(editingOrder.number) : t("create")}</h2><form id="order"${demo ? " novalidate" : ""}>
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
@@ -361,20 +469,30 @@ function formMarkup() {
     <div class="grid">${select("grade",productOptions("grade"))}${select("additive",productOptions("additive"),"")}
     <details id="special-picker"><summary><span>${t("special")}<small id="special-caption">${t("special_choose")}</small></span></summary>
     <fieldset id="special-options" aria-label="${t("special")}">${productOptions("special").map(([value,label]) => `<label><input type="checkbox" name="special" value="${esc(value)}"><span>${esc(label)}</span></label>`).join("")}</fieldset></details>
-    ${field("volume","number",'required min="0.001" step="any"')}${field("interval","number",'required min="1"')}
-    ${field("first_truck","time")}${select("method",["manual","pump"])}</div>
+    ${field("volume","number",'required min="0.001" step="any"')}${select("method",["manual","pump"])}
+    ${field("pour_location")}${field("slump")}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset></fieldset>
     <fieldset class="form-block"><legend>${t("delivery_block")}</legend>
-    <div class="grid">${field("address")}${field("pour_location")}${field("slump")}
+    <div class="grid">${field("address")}${field("first_truck","time")}${field("interval","number",'required min="1"')}
     ${field("distance_km","text",'required inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" placeholder="17"')}
     ${field("contact")}${field("phone","tel")}
     ${field("map_url","url",'maxlength="500" pattern="https://.+" placeholder="https://yandex.com/maps/..."')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
     </fieldset>
-    <p id="order-feedback" class="hint" role="status"></p><div class="form-actions"><button type="submit" ${submitting ? "disabled" : ""}>${t("save")}</button></div></form></section>`;
+    <p id="order-feedback" class="hint" role="status"></p><div class="form-actions"><button type="submit" ${submitting ? "disabled" : ""}>${t(editingOrder ? "save_changes" : "save")}</button>${editingOrder ? `<button type="button" id="cancel-edit" class="secondary">${t("cancel")}</button>` : ""}</div></form></section>`;
 }
 function bindForm() {
   const form = document.querySelector("#order");
+  if (demo) for (const control of form.querySelectorAll("[required]")) control.required = false;
+  const cancelEdit = form.querySelector("#cancel-edit");
+  if (cancelEdit) cancelEdit.onclick = () => {
+    if (submitting) return;
+    const number = editingOrder.number;
+    editingOrder = undefined;
+    pendingOrderId = undefined;
+    render();
+    app.querySelector(`[data-edit="${CSS.escape(number)}"]`)?.focus();
+  };
   form.elements.contract.value = "no";
   const lookup = document.querySelector("#lookup");
   const manual = document.querySelector("#manual-company");
@@ -441,19 +559,28 @@ function bindForm() {
     if (submitting) return;
     const values = new FormData(form);
     const data = Object.fromEntries(values);
+    if (demo && manual.hidden) {
+      data.company = state.catalog.companies.find(item => item.inn === data.inn)?.name || "";
+    }
     delete data.search;
     if (data.contract === "yes") data.project = data.contract_project;
     delete data.contract_project;
     data.special = values.getAll("special").filter(Boolean);
+    if (demo && (!Number.isFinite(Number(data.volume)) || Number(data.volume) < 0)) {
+      return fail({status: 400, message: "volume"}, document.querySelector("#order-feedback"));
+    }
     pendingOrderId ||= crypto.randomUUID?.();
     if (pendingOrderId) data.request_id = pendingOrderId;
     submitting = true;
     event.submitter.disabled = true;
     document.querySelector("#order-feedback").textContent = "";
     try {
-      const {number} = await api("orders", data);
+      const editing = editingOrder;
+      if (editing) data.number = editing.number;
+      const {number} = await api(editing ? "edit" : "orders", data);
       pendingOrderId = undefined;
-      notice.textContent = t("saved") + " · " + number;
+      editingOrder = undefined;
+      notice.textContent = t(editing ? "updated" : "saved") + " · " + number;
       submitting = false;
       await load();
       notice.scrollIntoView({block:"nearest"});

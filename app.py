@@ -257,7 +257,8 @@ class Handler(BaseHTTPRequestHandler):
         demo = path.startswith("/api/demo-")
         if demo:
             path = "/api/" + path.removeprefix("/api/demo-")
-        static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript")}
+        static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript"),
+                  "/demo.js": ("demo.js", "text/javascript"), "/catalog.json": ("catalog.json", "application/json")}
         if not post and path in static:
             file, mime = static[path]
             return self.reply((ROOT / file).read_bytes(), mime=mime)
