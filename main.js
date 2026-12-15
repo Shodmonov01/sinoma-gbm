@@ -35,6 +35,7 @@ const words = {
   save_client: ["Клиент появится в списке после отправки заявки.", "Buyurtma yuborilgach, mijoz ro‘yxatga qo‘shiladi.", "提交订单后，客户将加入列表。"],
   catalog_hint: ["Выберите компанию и проект из справочника.", "Kompaniya va loyihani ma’lumotnomadan tanlang.", "从名录中选择公司和项目。"],
   no_matches: ["Компания не найдена", "Kompaniya topilmadi", "未找到公司"],
+  company_matches: ["Совпадения по компаниям", "Mos kompaniyalar", "匹配的公司"],
   no_projects: ["У компании нет проектов в справочнике", "Kompaniyaning loyihalari topilmadi", "该公司在名录中没有项目"],
   work_access: ["Рабочий вход", "Ishchi kirish", "正式登录"],
   demo_access: ["Вход в демо", "Demoga kirish", "演示登录"],
@@ -462,7 +463,10 @@ function formMarkup() {
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
     ${field("manager","text",`disabled value="${esc(profileName(user))}"`)}</div>
-    <fieldset id="lookup" class="grid" hidden disabled>${field("search","search","")}${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}${select("contract_project", [])}<datalist id="client-projects"></datalist><small id="lookup-feedback" role="status"></small></fieldset>
+    <fieldset id="lookup" class="grid" hidden disabled>
+    <div id="company-lookup">${field("search","search",'autocomplete="off" aria-controls="company-matches"')}
+    <ul id="company-matches" aria-label="${t("company_matches")}" hidden></ul></div>
+    ${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}${select("contract_project", [])}<datalist id="client-projects"></datalist><small id="lookup-feedback" role="status"></small></fieldset>
     <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="9" pattern="[0-9]{9}"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
@@ -481,6 +485,18 @@ function formMarkup() {
     </fieldset>
     <p id="order-feedback" class="hint" role="status"></p><div class="form-actions"><button type="submit" ${submitting ? "disabled" : ""}>${t(editingOrder ? "save_changes" : "save")}</button>${editingOrder ? `<button type="button" id="cancel-edit" class="secondary">${t("cancel")}</button>` : ""}</div></form></section>`;
 }
+const cyrillicCompanyLetters = {
+  а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"e", ж:"j", з:"z", и:"i", й:"y",
+  к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+  х:"x", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu",
+  я:"ya", ў:"o", қ:"q", ғ:"g", ҳ:"h",
+};
+function companySearchKey(value) {
+  return String(value ?? "").normalize("NFKC").toLowerCase()
+    .replace(/[а-яёўқғҳ]/g, letter => cyrillicCompanyLetters[letter])
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
 function bindForm() {
   const form = document.querySelector("#order");
   if (demo) for (const control of form.querySelectorAll("[required]")) control.required = false;
@@ -515,10 +531,20 @@ function bindForm() {
   const contractProject = lookup.querySelector('[name="contract_project"]');
   const projectList = document.querySelector("#client-projects");
   const search = lookup.querySelector('[name="search"]');
+  const matchesList = document.querySelector("#company-matches");
+  const searchGroup = document.querySelector("#company-lookup");
   const lookupFeedback = document.querySelector("#lookup-feedback");
+  const companies = state.catalog.companies;
+  const indexedCompanies = companies.map(item => ({item, key: companySearchKey(item.name)}));
+  let suggestionsOpen = false;
+  const closeSuggestions = () => {
+    suggestionsOpen = false;
+    matchesList.hidden = true;
+  };
   function setClientMode(manualEntry, focus = false) {
     const withContract = contract.value === "yes";
     const adding = manualEntry && !withContract;
+    if (adding) closeSuggestions();
     toggle(lookup, !adding);
     toggle(manual, adding);
     for (const [input, visible] of [[project,!withContract], [contractProject,withContract]]) {
@@ -531,11 +557,11 @@ function bindForm() {
   }
   clientMode.onclick = () => setClientMode(manual.hidden, true);
   contract.onchange = () => {
-    setClientMode(contract.value !== "yes");
+    setClientMode(!manual.hidden);
     company.onchange();
   };
   company.onchange = () => {
-    const selected = state.catalog.companies.find(item => item.inn === company.value);
+    const selected = companies.find(item => item.inn === company.value);
     inn.value = selected?.inn || "";
     const projects = selected?.projects || [];
     projectList.innerHTML = projects.map(v => option(v)).join("");
@@ -545,15 +571,80 @@ function bindForm() {
     lookupFeedback.textContent = company.options.length === 1 ? t("no_matches") :
       selected && !projects.length && contract.value === "yes" ? t("no_projects") : "";
   };
-  search.oninput = () => {
-    const query = search.value.trim().toLowerCase();
-    const matches = state.catalog.companies.filter(item => item.name.toLowerCase().includes(query) || item.inn.includes(query));
+  function updateCompanyMatches() {
+    const query = companySearchKey(search.value);
+    const taxId = /^[0-9]+$/.test(query);
+    const prefix = [];
+    const other = [];
+    for (const {item, key} of indexedCompanies) {
+      const value = taxId ? String(item.inn) : key;
+      if (value.startsWith(query)) prefix.push(item);
+      else if (value.includes(query)) other.push(item);
+    }
+    const matches = [...prefix, ...other];
+    const selected = company.value;
     company.innerHTML = option("", "—") + matches.map(item => option(item.inn, item.name)).join("");
-    if (query && matches.length === 1) company.value = matches[0].inn;
-    company.onchange();
+    if (matches.some(item => String(item.inn) === selected)) company.value = selected;
+    if (company.value !== selected) company.onchange();
+    else if (!selected) lookupFeedback.textContent = matches.length ? "" : t("no_matches");
+    matchesList.innerHTML = "";
+    if (suggestionsOpen && query) {
+      for (const item of matches.slice(0, 8)) {
+        const li = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary";
+        button.textContent = item.name;
+        const innLabel = document.createElement("small");
+        innLabel.textContent = item.inn;
+        button.append(innLabel);
+        button.onclick = () => {
+          company.value = item.inn;
+          company.onchange();
+          closeSuggestions();
+          company.focus();
+        };
+        li.append(button);
+        matchesList.append(li);
+      }
+    }
+    matchesList.hidden = !matchesList.children.length;
+  }
+  search.oninput = event => {
+    suggestionsOpen = Boolean(event);
+    updateCompanyMatches();
   };
-  search.oninput();
-  setClientMode(true);
+  search.onfocus = () => {
+    suggestionsOpen = true;
+    updateCompanyMatches();
+  };
+  searchGroup.onfocusout = event => {
+    if (!searchGroup.contains(event.relatedTarget)) closeSuggestions();
+  };
+  searchGroup.onkeydown = event => {
+    if (event.key === "Enter" && event.target === search && !event.isComposing) {
+      matchesList.querySelector("button")?.click();
+      event.preventDefault();
+    } else if (event.key === "Escape" && !matchesList.hidden) {
+      search.focus();
+      closeSuggestions();
+      event.preventDefault();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (matchesList.hidden && event.target === search && event.key === "ArrowDown") {
+        suggestionsOpen = true;
+        updateCompanyMatches();
+      }
+      if (matchesList.hidden) return;
+      const buttons = [...matchesList.querySelectorAll("button")];
+      const index = buttons.indexOf(event.target);
+      const target = event.key === "ArrowDown" ? buttons[Math.min(index + 1, buttons.length - 1)] :
+        buttons[index - 1] || search;
+      target.focus();
+      event.preventDefault();
+    }
+  };
+  updateCompanyMatches();
+  setClientMode(!companies.length);
   form.onsubmit = async event => {
     event.preventDefault();
     if (submitting) return;
