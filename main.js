@@ -3,6 +3,20 @@ import {downloadClients, readClients} from "./clients-excel.js";
 
 const words = {
   interface_language: ["Язык интерфейса", "Интерфейс тили", "界面语言"],
+  workspace: ["Рабочая область", "Иш майдони", "工作区"],
+  journal: ["Журнал заявок", "Буюртмалар журнали", "订单日志"],
+  overview_hint: ["План поставок и текущие решения по заявкам", "Етказиб бериш режаси ва буюртмалар ҳолати", "配送计划与当前订单状态"],
+  filter_options: ["Фильтры", "Фильтрлар", "筛选"],
+  order_search: ["Поиск", "Қидирув", "搜索"],
+  search_placeholder: ["Номер, компания, проект или телефон", "Рақам, компания, лойиҳа ёки телефон", "订单号、公司、项目或电话"],
+  all_plants: ["Все заводы", "Барча заводлар", "所有工厂"],
+  all_statuses: ["Все статусы", "Барча ҳолатлар", "所有状态"],
+  order_count: ["Заявок", "Буюртмалар", "订单数"],
+  empty_manager: ["Создайте заявку, чтобы запланировать поставку бетона.", "Бетон етказиб беришни режалаштириш учун буюртма яратинг.", "创建订单以安排混凝土配送。"],
+  empty_other: ["Новые заявки появятся здесь после отправки менеджером.", "Менежер юборган янги буюртмалар шу ерда кўринади.", "经理提交新订单后，订单将在这里显示。"],
+  filter_empty: ["Измените параметры поиска или сбросьте фильтры.", "Қидирув шартларини ўзгартиринг ёки фильтрларни тозаланг.", "请更改搜索条件或清除筛选。"],
+  back_to_orders: ["К списку заявок", "Буюртмалар рўйхатига", "返回订单列表"],
+  loading_workspace: ["Загружаем приложение…", "Илова юкланмоқда…", "正在加载应用…"],
   client_block: ["Клиент и проект", "Мижоз ва лойиҳа", "客户与项目"],
   concrete_block: ["Бетон и подача", "Бетон ва қуйиш", "混凝土与浇筑"],
   delivery_block: ["Доставка и контакты", "Етказиб бериш ва алоқа", "配送与联系"],
@@ -18,7 +32,10 @@ const words = {
   contract_project: ["Проект", "Лойиҳа", "项目"],
   address: ["Адрес поставки", "Етказиб бериш манзили", "交付地址"], grade: ["Марка бетона", "Бетон маркаси", "混凝土等级"],
   special: ["Специальные марки", "Махсус маркалар", "特殊要求"], additive: ["Хим. добавка", "Кимёвий қўшимча", "外加剂"],
-  special_choose: ["Выберите при необходимости", "Керак бўлса, танланг", "按需选择"],
+  option_search: ["Поиск по списку", "Рўйхатдан қидириш", "搜索选项"],
+  option_empty: ["Ничего не найдено", "Ҳеч нарса топилмади", "未找到选项"],
+  option_clear: ["Без выбора", "Танланмаган", "不选择"],
+  option_selected: ["Выбрано", "Танланган", "已选"],
   volume: ["Объём, м³", "Ҳажм, м³", "体积，m³"], first_truck: ["Прибытие первой машины", "Биринчи машинанинг келиш вақти", "首车到达时间"],
   interval: ["Интервал, мин", "Оралиқ, дақиқа", "车间隔，分钟"], method: ["Метод заливки", "Қуйиш усули", "浇筑方式"],
   manual: ["Ручная заливка", "Қўлда қуйиш", "人工浇筑"], pump: ["Автобетононасос", "Автобетон насоси", "混凝土泵车"],
@@ -110,6 +127,8 @@ const locales = ["ru", "uz-Cyrl-UZ", "zh"];
 let state;
 let pendingOrderId;
 let editingOrder;
+let workspaceView = "journal";
+let filtersExpanded = false;
 let filters = {};
 let excelBusy = false;
 let excelFeedback;
@@ -125,7 +144,7 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;"
 const option = (value, label = value) => `<option value="${esc(value)}">${esc(label)}</option>`;
 const options = values => values.map(v => Array.isArray(v) ? option(...v) : option(v, t(v))).join("");
 const field = (key, type = "text", attrs = "required") => `<label>${t(key)}<input name="${key}" type="${type}" ${attrs}></label>`;
-const select = (key, values, attrs = "required") => `<label>${t(key)}<select name="${key}" ${attrs}>${option("", "—")}${options(values)}</select></label>`;
+const select = (key, values, attrs = "required", empty) => `<label>${t(key)}<select name="${key}" ${attrs}>${option("", empty ? t(empty) : "—")}${options(values)}</select></label>`;
 const profileName = user => language.value === "2" && user.name_zh ? user.name_zh : user.name;
 
 function orderFieldLabel(key, value, data) {
@@ -204,6 +223,8 @@ function setMode(demoMode) {
   needsInvite = false;
   pendingOrderId = undefined;
   editingOrder = undefined;
+  workspaceView = "journal";
+  filtersExpanded = false;
   filters = {};
   excelFeedback = undefined;
   showAuthNotice();
@@ -304,30 +325,42 @@ function render(preserve = false) {
     .map(control => [control.closest("fieldset[id]")?.id, control.name, control.value,
       control.type === "checkbox" ? control.checked : undefined]) : [];
   const addingClient = !document.querySelector("#manual-company")?.hidden;
-  const specialOpen = preserve && document.querySelector("#special-picker")?.open;
   const opened = new Set(Array.from(app.querySelectorAll("details[data-order][open]"), detail => detail.dataset.order));
   const {user, orders, dashboard} = state;
   const plants = user.plant && !demo ? [user.plant] : [1, 2];
-  const metric = (label, value, status = "") => `<div class="metric ${status}">${esc(label)}<strong>${esc(value)}</strong></div>`;
   const locale = locales[Number(language.value)];
-  const shortDate = new Intl.DateTimeFormat(locale, {day:"numeric",month:"short",timeZone:"UTC"});
-  app.innerHTML = `<section class="hero"><div><div class="toolbar"><strong>${esc(profileName(user))}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
-    <h1>${t("title")}</h1></div>${user.role === "manager" ? `<a class="primary-link" href="#new-order">${t("create")}</a>` : ""}</section>
-    <div class="dashboard"><section><h2>${t("days")}</h2><div class="days">${Object.entries(dashboard.days).map(([day,count]) => metric(shortDate.format(new Date(day)),count)).join("")}</div></section>
-    <section><h2>${t("tomorrow")}</h2><div class="plant-columns">${plants.map(p => `<div class="plant-column"><h3>${t("plant")} №${p}</h3><div class="volumes">${["accepted","rejected","pending"].map(s => metric(t(s), (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s)).join("")}</div></div>`).join("")}</div></section></div>
-    ${user.role === "manager" ? formMarkup() : ""}
-    ${user.role === "lead" ? clientsMarkup() : ""}
-    <h2 class="section-title">${t("order_list")}</h2>
-    <form id="order-filters"><div class="grid">
-      ${field("find_orders", "search", "")}
-      ${select("plant", plants.map(plant => [plant, plant]), "")}
-      ${select("status", ["pending", "accepted", "rejected"], "")}
+  const manager = user.role === "manager";
+  const lead = user.role === "lead";
+  const nav = (view, key) => `<button type="button" class="nav-item" data-view="${view}">${t(key)}</button>`;
+  app.innerHTML = `<div class="workspace">
+    <aside class="workspace-sidebar">
+      <nav class="workspace-nav" aria-label="${t("workspace")}">
+        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${lead ? nav("clients", "client_database") : ""}
+      </nav>
+      <div class="workspace-account">
+        <div class="account-name"><span aria-hidden="true">${esc(profileName(user).trim().charAt(0).toUpperCase())}</span><strong>${esc(profileName(user))}</strong></div>
+        <div class="toolbar"><button type="button" class="secondary" id="refresh">${t("refresh")}</button><button type="button" class="secondary" id="logout">${t("logout")}</button></div>
+      </div>
+    </aside>
+    <div class="workspace-content">
+    <div id="journal-view">
+    <div class="page-heading"><div><h1 tabindex="-1">${t("journal")}</h1><p>${t("overview_hint")}</p></div>
+      ${manager ? `<button type="button" class="primary-action" data-view="create"><span aria-hidden="true">+</span> ${t("create")}</button>` : ""}</div>
+    ${dashboardMarkup(dashboard, plants, locale)}
+    <section class="journal" aria-labelledby="journal-title">
+    <div class="panel-heading"><h2 id="journal-title">${t("order_list")}</h2><span id="order-count" class="record-count" aria-live="polite"></span></div>
+    <form id="order-filters"><div class="filter-main">
+      <label class="search-label">${t("order_search")}<input name="find_orders" type="search" placeholder="${esc(t("search_placeholder"))}"></label>
+      ${select("plant", plants.map(plant => [plant, `${t("plant")} №${plant}`]), "", "all_plants")}
+      ${select("status", ["pending", "accepted", "rejected"], "", "all_statuses")}
+    </div><details id="advanced-filters"${filtersExpanded ? " open" : ""}><summary>${t("filter_options")}</summary><div class="grid">
       ${select("grade", [...new Set(orders.map(row => row.data.grade).filter(Boolean))].sort()
         .map(value => [value, productLabel("grade", value)]), "")}
       ${select("method", ["manual", "pump"], "")}
       ${field("delivery_from", "date", "")}${field("delivery_to", "date", "")}
-    </div><button type="reset" class="secondary">${t("reset_filters")}</button></form>
-    ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || "—")}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery || "—")} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
+    </div></details><button id="reset-filters" type="button" class="secondary" hidden>${t("reset_filters")}</button></form>
+    <div class="order-list">
+    ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || row.number)}</span><span class="order-meta">${esc([row.data.project, row.data.company && row.number].filter(Boolean).join(" · "))}</span></span><span class="order-delivery"><strong>${esc(row.volume.toLocaleString(locale))} m³</strong><span class="order-meta">${esc(row.delivery || "—")} · ${t("plant")} №${esc(row.plant)}</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span><i class="chevron" aria-hidden="true"></i></summary>
       <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(orderFieldLabel(k, v, row.data))}</dd></div>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
@@ -335,10 +368,17 @@ function render(preserve = false) {
       </details>
       ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button type="button" data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button type="button" data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}
       ${demo && user.role === "manager" ? `<div class="order-actions"><button type="button" class="secondary" data-edit="${esc(row.number)}">${t("edit")}</button></div>` : ""}
-    </article>`).join("") : `<p class="empty">${t("empty")}</p>`}
-    <p id="no-results" class="empty" hidden>${t("no_results")}</p>`;
+    </article>`).join("") : `<div class="empty"><strong>${t("empty")}</strong><p>${t(manager ? "empty_manager" : "empty_other")}</p></div>`}
+    <div id="no-results" class="empty" hidden><strong>${t("no_results")}</strong><p>${t("filter_empty")}</p></div>
+    </div></section></div>
+    ${manager ? formMarkup() : ""}${lead ? clientsMarkup() : ""}
+    </div></div>`;
   bindFilters(orders);
   if (user.role === "lead") bindClients();
+  for (const button of app.querySelectorAll("[data-view]")) {
+    button.onclick = () => showWorkspace(button.dataset.view, true);
+  }
+  showWorkspace(workspaceView);
   document.querySelector("#refresh").onclick = () => { if (!authBusy) load(false, true); };
   document.querySelector("#logout").onclick = async event => {
     if (authBusy || submitting || excelBusy) return;
@@ -353,6 +393,8 @@ function render(preserve = false) {
       needsInvite = false;
       pendingOrderId = undefined;
       editingOrder = undefined;
+      workspaceView = "journal";
+      filtersExpanded = false;
       filters = {};
       excelFeedback = undefined;
       authBusy = false;
@@ -372,8 +414,9 @@ function render(preserve = false) {
       if (submitting) return;
       editingOrder = orders.find(row => row.number === button.dataset.edit);
       pendingOrderId = undefined;
+      workspaceView = "create";
       render();
-      document.querySelector("#new-order h2").focus();
+      showWorkspace("create", true);
     };
   }
   for (const button of app.querySelectorAll("[data-status]")) {
@@ -426,14 +469,47 @@ function render(preserve = false) {
       else if (control.onchange) control.onchange();
     }
     if (draft.length) setClientMode(addingClient);
-    const specialPicker = document.querySelector("#special-picker");
-    specialPicker.open = Boolean(specialOpen);
-    specialPicker.onchange();
+    for (const picker of productPickers()) updateProductPicker(picker);
+  }
+}
+
+function dashboardMarkup(dashboard, plants, locale) {
+  const days = Object.entries(dashboard.days);
+  const peak = Math.max(1, ...Object.values(dashboard.days));
+  const shortDate = new Intl.DateTimeFormat(locale, {day: "numeric", month: "short", timeZone: "UTC"});
+  const dayTiles = days.map(([day, count]) => `<div class="day-tile">
+    <span>${esc(shortDate.format(new Date(day)))}</span><strong>${esc(count.toLocaleString(locale))}</strong>
+    <div class="day-track" aria-hidden="true"><span style="--fill:${Math.round(count / peak * 100)}%"></span></div></div>`).join("");
+  const columns = plants.map(plant => `<div class="plant-column"><h3>${t("plant")} №${plant}</h3>
+    ${["accepted", "pending", "rejected"].map(status => `<div class="metric ${status}">
+      <span>${t(status)}</span><strong>${esc((dashboard.tomorrow[plant + ":" + status] || 0).toLocaleString(locale))} m³</strong>
+    </div>`).join("")}</div>`).join("");
+  return `<div class="dashboard"><section class="summary-card"><h2>${t("days")}</h2><div class="days">${dayTiles}</div></section>
+    <section class="summary-card"><h2>${t("tomorrow")}</h2><div class="plant-columns">${columns}</div></section></div>`;
+}
+
+function showWorkspace(view, focus = false) {
+  const views = {journal: "journal-view", create: "new-order", clients: "clients-panel"};
+  if (!document.getElementById(views[view])) view = "journal";
+  workspaceView = view;
+  for (const [name, id] of Object.entries(views)) {
+    const pane = document.getElementById(id);
+    if (pane) pane.hidden = name !== view;
+  }
+  for (const button of app.querySelectorAll(".nav-item")) {
+    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  if (focus) {
+    document.getElementById(views[view]).querySelector("h1, h2").focus({preventScroll: true});
+    window.scrollTo(0, 0);
+    document.querySelector("main").scrollTo(0, 0);
   }
 }
 function clientsMarkup() {
   return `<section id="clients-panel" aria-labelledby="clients-title">
-    <h2 id="clients-title">${t("client_database")}</h2>
+    <div class="page-heading"><h1 id="clients-title" tabindex="-1">${t("client_database")}</h1></div>
+    <div class="client-tools">
     <p class="hint">${t("excel_hint")}</p>
     ${demo ? `<p class="hint">${t("excel_demo")}</p>` : ""}
     <div class="form-actions">
@@ -441,7 +517,7 @@ function clientsMarkup() {
       <button type="button" id="clients-upload">${t("excel_upload")}</button>
       <button type="button" class="secondary" id="clients-download">${t("excel_download")}</button>
     </div>
-    <p id="clients-feedback" class="hint" role="status"></p>
+    <p id="clients-feedback" class="hint" role="status"></p></div>
   </section>`;
 }
 
@@ -501,6 +577,9 @@ async function runExcelAction(action) {
 
 function bindFilters(orders) {
   const form = document.querySelector("#order-filters");
+  const advanced = document.querySelector("#advanced-filters");
+  const reset = document.querySelector("#reset-filters");
+  advanced.ontoggle = () => { filtersExpanded = advanced.open; };
   for (const [name, value] of Object.entries(filters)) form.elements[name].value = value;
   const update = () => {
     filters = Object.fromEntries(new FormData(form));
@@ -522,12 +601,17 @@ function bindFilters(orders) {
       if (matches) count++;
     }
     document.querySelector("#no-results").hidden = !orders.length || count > 0;
-    form.querySelector("button").disabled = !Object.values(filters).some(Boolean);
+    document.querySelector("#order-count").textContent = `${t("order_count")} · ${count}`;
+    reset.hidden = !Object.values(filters).some(Boolean);
   };
   form.oninput = update;
   form.onchange = update;
   form.onsubmit = event => event.preventDefault();
-  form.onreset = () => queueMicrotask(update);
+  reset.onclick = () => {
+    form.reset();
+    update();
+    form.elements.find_orders.focus();
+  };
   update();
 }
 
@@ -559,10 +643,137 @@ function populateEdit(row, setClientMode) {
   });
 }
 
+function productPickerMarkup(key, multiple = false) {
+  const id = "product-" + key;
+  const values = state.catalog[key].map(value => [value, productLabel(key, value)]);
+  const controls = multiple
+    ? values.map(([value]) => `<input type="checkbox" name="${key}" value="${esc(value)}">`).join("")
+    : `<select name="${key}">${option("")}${options(values)}</select>`;
+  const choices = multiple ? values : [["", t("option_clear")], ...values];
+  return `<div class="product-field">
+    <span class="product-label" id="${id}-label">${t(key)}</span>
+    <div hidden>${controls}</div>
+    <details class="product-picker" data-product="${key}"${multiple ? " data-multiple" : ""}>
+      <summary aria-labelledby="${id}-label ${id}-value" aria-controls="${id}-menu">
+        <span class="product-value" id="${id}-value">—</span>
+      </summary>
+      <div class="product-menu" id="${id}-menu">
+        <input type="search" class="product-search" autocomplete="off" placeholder="${t("option_search")}"
+          aria-label="${t("option_search")} · ${t(key)}" aria-controls="${id}-options">
+        <ul class="product-options" id="${id}-options" aria-labelledby="${id}-label">
+          ${choices.map(([value, name]) => `<li><button type="button" class="product-option" data-value="${esc(value)}" aria-pressed="false"><span>${esc(name)}</span></button></li>`).join("")}
+        </ul>
+        <p class="product-empty" role="status" hidden>${t("option_empty")}</p>
+      </div>
+    </details>
+  </div>`;
+}
+
+function productPickers() {
+  return document.querySelectorAll("#order .product-picker");
+}
+
+function updateProductPicker(picker) {
+  const field = picker.closest(".product-field");
+  const key = picker.dataset.product;
+  const multiple = picker.hasAttribute("data-multiple");
+  const selected = multiple
+    ? [...field.querySelectorAll("input:checked")].map(input => input.value)
+    : [field.querySelector("select").value];
+  const summary = picker.querySelector(".product-value");
+  const visible = selected.filter(Boolean).map(value => productLabel(key, value));
+  summary.textContent = visible.length > 1 ? `${t("option_selected")} · ${visible.length}` : visible[0] || "—";
+  summary.title = visible.join(", ");
+  for (const button of picker.querySelectorAll(".product-option")) {
+    button.setAttribute("aria-pressed", String(selected.includes(button.dataset.value)));
+  }
+}
+
+function bindProductPickers() {
+  for (const picker of productPickers()) {
+    const trigger = picker.querySelector("summary");
+    const search = picker.querySelector(".product-search");
+    const empty = picker.querySelector(".product-empty");
+    const buttons = [...picker.querySelectorAll(".product-option")];
+    const field = picker.closest(".product-field");
+    const multiple = picker.hasAttribute("data-multiple");
+    const matches = buttons.map(button => [
+      button,
+      [button.textContent, button.dataset.value].map(companySearchKey),
+    ]);
+    function filter() {
+      const query = companySearchKey(search.value);
+      let count = 0;
+      for (const [button, keys] of matches) {
+        const show = !query || (button.dataset.value && keys.some(key => key.includes(query)));
+        button.closest("li").hidden = !show;
+        if (show) count++;
+      }
+      empty.hidden = count > 0;
+    }
+    trigger.onclick = event => {
+      event.preventDefault();
+      const open = !picker.open;
+      for (const other of productPickers()) other.open = false;
+      if (!open) return;
+      search.value = "";
+      filter();
+      picker.open = true;
+      if (event.detail === 0 || !matchMedia("(pointer: coarse)").matches) {
+        search.focus({preventScroll: true});
+      }
+      picker.querySelector(".product-menu").scrollIntoView({block: "nearest", inline: "nearest"});
+    };
+    search.oninput = filter;
+    picker.onfocusout = event => {
+      if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+    };
+    picker.onkeydown = event => {
+      if (!picker.open || event.isComposing) return;
+      if (event.key === "Escape") {
+        picker.open = false;
+        trigger.focus({preventScroll: true});
+        event.preventDefault();
+        return;
+      }
+      const available = buttons.filter(button => !button.closest("li").hidden);
+      if (event.key === "Enter" && event.target === search) {
+        available[0]?.click();
+        event.preventDefault();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const current = available.indexOf(event.target);
+        const next = event.key === "ArrowDown" ? available[current + 1] : available[current - 1] || search;
+        next?.focus();
+        event.preventDefault();
+      }
+    };
+    for (const button of buttons) {
+      button.onclick = () => {
+        if (multiple) {
+          const control = [...field.querySelectorAll("input[type=checkbox]")].find(input => input.value === button.dataset.value);
+          control.checked = !control.checked;
+        } else {
+          field.querySelector("select").value = button.dataset.value;
+          trigger.removeAttribute("aria-invalid");
+          picker.open = false;
+          trigger.focus({preventScroll: true});
+        }
+        updateProductPicker(picker);
+      };
+    }
+  }
+}
+
+document.addEventListener("click", event => {
+  const picker = document.querySelector("#order .product-picker[open]");
+  if (picker && !picker.contains(event.target)) picker.open = false;
+});
+
 function formMarkup() {
   const {catalog, today, user} = state;
-  const productOptions = key => catalog[key].map(value => [value, productLabel(key, value)]);
-  return `<section id="new-order"><h2 tabindex="-1">${editingOrder ? t("editing") + " · " + esc(editingOrder.number) : t("create")}</h2><form id="order"${demo ? " novalidate" : ""}>
+  return `<section id="new-order"><button type="button" class="back-link" data-view="journal"><span aria-hidden="true">←</span> ${t("back_to_orders")}</button>
+    <div class="page-heading"><h1 tabindex="-1">${t(editingOrder ? "editing" : "create")}</h1>${editingOrder ? `<span class="record-count">${esc(editingOrder.number)}</span>` : ""}</div>
+    <form id="order"${demo ? " novalidate" : ""}>
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
@@ -574,9 +785,8 @@ function formMarkup() {
     <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="14" pattern="(?:[0-9]{9}|[0-9]{14})"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
-    <div class="grid">${select("grade",productOptions("grade"))}${select("additive",productOptions("additive"),"")}
-    <details id="special-picker"><summary><span>${t("special")}<small id="special-caption">${t("special_choose")}</small></span></summary>
-    <fieldset id="special-options" aria-label="${t("special")}">${productOptions("special").map(([value,label]) => `<label><input type="checkbox" name="special" value="${esc(value)}"><span>${esc(label)}</span></label>`).join("")}</fieldset></details>
+    <div class="product-grid">${productPickerMarkup("grade")}${productPickerMarkup("additive")}${productPickerMarkup("special", true)}</div>
+    <div class="grid">
     ${field("volume","number",'required min="0.001" step="any"')}${select("method",["manual","pump"])}
     ${field("pour_location")}${field("slump")}</div>
     <fieldset id="pump" class="grid" hidden disabled>${select("boom",catalog.boom)}${select("pump_provider",["client","plant"])}${field("pump_time","time")}</fieldset></fieldset>
@@ -587,7 +797,7 @@ function formMarkup() {
     ${field("map_url","url",'maxlength="500" pattern="https://.+" placeholder="https://yandex.com/maps/..."')}
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
     </fieldset>
-    <p id="order-feedback" class="hint" role="status"></p><div class="form-actions"><button type="submit" ${submitting ? "disabled" : ""}>${t(editingOrder ? "save_changes" : "save")}</button>${editingOrder ? `<button type="button" id="cancel-edit" class="secondary">${t("cancel")}</button>` : ""}</div></form></section>`;
+    <p id="order-feedback" class="hint" role="status"></p><div class="form-actions order-submit"><button type="submit" ${submitting ? "disabled" : ""}>${t(editingOrder ? "save_changes" : "save")}</button>${editingOrder ? `<button type="button" id="cancel-edit" class="secondary">${t("cancel")}</button>` : ""}</div></form></section>`;
 }
 const cyrillicCompanyLetters = {
   а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"e", ж:"j", з:"z", и:"i", й:"y",
@@ -610,6 +820,7 @@ function bindForm() {
     const number = editingOrder.number;
     editingOrder = undefined;
     pendingOrderId = undefined;
+    workspaceView = "journal";
     render();
     app.querySelector(`[data-edit="${CSS.escape(number)}"]`)?.focus();
   };
@@ -617,10 +828,7 @@ function bindForm() {
   const lookup = document.querySelector("#lookup");
   const manual = document.querySelector("#manual-company");
   const pump = document.querySelector("#pump");
-  document.querySelector("#special-picker").onchange = () => {
-    const count = form.querySelectorAll('input[name="special"]:checked').length;
-    document.querySelector("#special-caption").textContent = count ? String(count) : t("special_choose");
-  };
+  bindProductPickers();
   const toggle = (section, enabled) => { section.hidden = section.disabled = !enabled; };
   const clientMode = document.querySelector("#client-mode");
   const contract = form.elements.contract;
@@ -761,6 +969,12 @@ function bindForm() {
     if (data.contract === "yes") data.project = data.contract_project;
     delete data.contract_project;
     data.special = values.getAll("special").filter(Boolean);
+    if (!demo && !data.grade) {
+      const grade = form.querySelector('[data-product="grade"] summary');
+      grade.setAttribute("aria-invalid", "true");
+      grade.focus();
+      return fail({status: 400, message: "grade"}, document.querySelector("#order-feedback"));
+    }
     if (demo && (!Number.isFinite(Number(data.volume)) || Number(data.volume) < 0)) {
       return fail({status: 400, message: "volume"}, document.querySelector("#order-feedback"));
     }
@@ -775,6 +989,7 @@ function bindForm() {
       const {number} = await api(editing ? "edit" : "orders", data);
       pendingOrderId = undefined;
       editingOrder = undefined;
+      workspaceView = "journal";
       notice.textContent = t(editing ? "updated" : "saved") + " · " + number;
       submitting = false;
       await load();
@@ -835,4 +1050,5 @@ function initializeTelegram(webApp) {
   }
 }
 initializeTelegram(window.Telegram?.WebApp);
+app.innerHTML = `<p class="loading" role="status">${t("loading_workspace")}</p>`;
 load(true);
