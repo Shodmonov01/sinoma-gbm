@@ -129,6 +129,7 @@ def products(db):
             catalog[key] = CATALOG[key]
             zh[key] = CATALOG["zh"][key]
     catalog["zh"] = zh
+    catalog["uz"] = {**saved.get("uz", {}), **CATALOG.get("uz", {})}
     return catalog
 
 
@@ -408,9 +409,10 @@ class Handler(BaseHTTPRequestHandler):
                 if row["delivery"] == days[0]:
                     key = f'{row["plant"]}:{row["status"]}'
                     dashboard["tomorrow"][key] = dashboard["tomorrow"].get(key, 0) + row["volume"]
-            catalog = {}
+            product_catalog = products(db)
+            catalog = {key: product_catalog.get(key, {}) for key in ("uz", "zh")}
             if role == "manager":
-                catalog = products(db)
+                catalog = product_catalog
                 catalog["companies"] = list_customers(db)
             profile = {k: user[k] for k in ("role", "plant", "name")}
             staff = staff_entry(db, role, user["name"])
