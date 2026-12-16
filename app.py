@@ -21,7 +21,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 ZONE = ZoneInfo(os.getenv("SINOMA_TIMEZONE", "Asia/Tashkent"))
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 SECURE = os.getenv("SINOMA_SECURE_COOKIE", "1") == "1"
-CATALOG = json.loads(Path(os.getenv("SINOMA_CATALOG", ROOT / "catalog.json")).read_text())
+CATALOG = json.loads(Path(os.getenv("SINOMA_CATALOG", ROOT / "catalog.json")).read_text(encoding="utf-8"))
 ROLES = {"manager", "plant", "lead"}
 DEMO_USERS = {"manager1": ("Менеджер 1", "manager", None),
               "owner": ("Owner", "lead", None),
@@ -46,8 +46,8 @@ class Postgres:
 
 
 @contextmanager
-def connect(demo=False):
-    if DATABASE_URL:
+def connect(demo=False, sqlite_path=None):
+    if DATABASE_URL and sqlite_path is None:
         import psycopg
         from psycopg.rows import dict_row
 
@@ -58,7 +58,7 @@ def connect(demo=False):
                 connection.execute("SET LOCAL search_path TO public")
             yield Postgres(connection)
         return
-    db = sqlite3.connect(DB + ".demo.db" if demo else DB, timeout=10)
+    db = sqlite3.connect(sqlite_path or (DB + ".demo.db" if demo else DB), timeout=10)
     db.row_factory = sqlite3.Row
     try:
         with db:
@@ -67,12 +67,12 @@ def connect(demo=False):
         db.close()
 
 
-def initialize(demo=False):
-    if demo and DATABASE_URL:
+def initialize(demo=False, sqlite_path=None):
+    if demo and DATABASE_URL and sqlite_path is None:
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE SCHEMA IF NOT EXISTS sinoma_demo")
-    with connect(demo) as db:
+    with connect(demo, sqlite_path) as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
             role TEXT NOT NULL, plant INTEGER, telegram TEXT UNIQUE);
@@ -121,7 +121,15 @@ def required(data, key):
 
 def products(db):
     row = db.execute("SELECT data FROM product_catalog WHERE id=1").fetchone()
-    return {**CATALOG, **(json.loads(row["data"]) if row else {})}
+    saved = json.loads(row["data"]) if row else {}
+    catalog = {**CATALOG, **saved}
+    zh = {**CATALOG.get("zh", {}), **saved.get("zh", {})}
+    if saved.get("concrete_options_revision", 0) < CATALOG.get("concrete_options_revision", 0):
+        for key in ("special", "additive"):
+            catalog[key] = CATALOG[key]
+            zh[key] = CATALOG["zh"][key]
+    catalog["zh"] = zh
+    return catalog
 
 
 def staff_entry(db, role, name):
@@ -186,7 +194,7 @@ def order(db, user, data):
     if data["contract"] not in ("yes", "no"):
         raise ValueError("contract")
     inn = required(data, "inn")
-    if not re.fullmatch(r"[0-9]{9}", inn):
+    if not re.fullmatch(r"(?:[0-9]{9}|[0-9]{14})", inn):
         raise ValueError("inn")
     project = required(data, "project")
     if data["method"] == "pump":
@@ -390,6 +398,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=3000)
+    parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--invite", nargs=2, metavar=("ROLE", "NAME"))
     parser.add_argument("--plant", type=int, choices=(1, 2))
     parser.add_argument("--list-staff", action="store_true")
@@ -423,4 +432,4 @@ if __name__ == "__main__":
         print(code)
     else:
         initialize(demo=True)
-        ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
+        ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

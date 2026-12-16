@@ -15,7 +15,7 @@ const words = {
   company: ["Компания", "Kompaniya", "公司"], inn: ["ИНН", "STIR", "税号"], project: ["Проект", "Loyiha", "项目"],
   contract_project: ["Проект", "Loyiha", "项目"],
   address: ["Адрес поставки", "Yetkazish manzili", "交付地址"], grade: ["Марка бетона", "Beton markasi", "混凝土等级"],
-  special: ["Специальные марки", "Maxsus markalar", "特殊等级"], additive: ["Добавка", "Qo‘shimcha", "添加剂"],
+  special: ["Специальные марки", "Maxsus markalar", "特殊要求"], additive: ["Хим. добавка", "Kimyoviy qo‘shimcha", "外加剂"],
   special_choose: ["Выберите при необходимости", "Kerak bo‘lsa, tanlang", "按需选择"],
   volume: ["Объём, м³", "Hajm, m³", "体积，m³"], first_truck: ["Прибытие первой машины", "Birinchi mashina kelishi", "首车到达时间"],
   interval: ["Интервал, мин", "Oraliq, daqiqa", "车间隔，分钟"], method: ["Метод заливки", "Quyish usuli", "浇筑方式"],
@@ -137,7 +137,7 @@ function telegramText(row) {
     line("联系人 / Контакт", [d.contact, d.phone].filter(Boolean).join(" ")),
     ...["pour_location", "grade", "slump"].map(labeled),
     line("特殊等级 / Специальные марки", d.special?.join(", ")),
-    line("添加剂 / Добавка", d.additive),
+    line("外加剂 / Хим. добавка", d.additive),
     line("浇筑方式 / Метод заливки", d.method === "pump" ? "泵送 / Автобетононасос" : d.method === "manual" ? "人工 / Ручная" : ""),
     d.method === "pump" && line("泵车 / Насос", [d.boom, d.pump_provider === "plant" ? "工厂 / Завод" : "客户 / Клиент", d.pump_time].filter(Boolean).join(" · ")),
     line("计划方量 / Объём", `${row.volume} м³`),
@@ -455,9 +455,8 @@ function populateEdit(row, setClientMode) {
 
 function formMarkup() {
   const {catalog, today, user} = state;
-  const productOptions = key => catalog[key].map(value => [
-    value, Number(language.value) === 2 ? catalog.zh?.[key]?.[value] || value : value,
-  ]);
+  const productLanguage = ["ru", "uz", "zh"][Number(language.value)];
+  const productOptions = key => catalog[key].map(value => [value, catalog[productLanguage]?.[key]?.[value] || value]);
   return `<section id="new-order"><h2 tabindex="-1">${editingOrder ? t("editing") + " · " + esc(editingOrder.number) : t("create")}</h2><form id="order"${demo ? " novalidate" : ""}>
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
@@ -467,7 +466,7 @@ function formMarkup() {
     <div id="company-lookup">${field("search","search",'autocomplete="off" aria-controls="company-matches"')}
     <ul id="company-matches" aria-label="${t("company_matches")}" hidden></ul></div>
     ${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}${select("contract_project", [])}<datalist id="client-projects"></datalist><small id="lookup-feedback" role="status"></small></fieldset>
-    <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="9" pattern="[0-9]{9}"')}${field("project")}<small>${t("save_client")}</small></fieldset>
+    <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="14" pattern="(?:[0-9]{9}|[0-9]{14})"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
     <div class="grid">${select("grade",productOptions("grade"))}${select("additive",productOptions("additive"),"")}

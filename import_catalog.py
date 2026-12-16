@@ -1,8 +1,9 @@
-"""Import the SINOMA workbook into the linked Neon database over HTTPS."""
+"""Import the SINOMA workbook into Neon or an explicitly selected local SQLite database."""
 import argparse
 import json
 import os
 import re
+import sqlite3
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -18,8 +19,8 @@ def parse_customers(sheet):
         inn = str(inn).strip()
         name = str(name).strip() if name is not None else ""
         project = str(project).strip() if project is not None else ""
-        if not re.fullmatch(r"[0-9]{9}", inn) or not name:
-            raise ValueError(f"база клиентов, строка {line}: нужны ИНН из 9 цифр и название компании")
+        if not re.fullmatch(r"(?:[0-9]{9}|[0-9]{14})", inn) or not name:
+            raise ValueError(f"база клиентов, строка {line}: нужен идентификатор из 9 или 14 цифр и название компании")
         entry = customers.setdefault(inn, {"inn": inn, "name": name, "projects": []})
         if project and project not in entry["projects"]:
             entry["projects"].append(project)
@@ -42,7 +43,7 @@ def parse_workbook(path, clients_only=False):
 
 def parse_directories(book):
     rows = list(book["Марка бетона"].iter_rows(min_row=3, max_col=6, values_only=True))
-    products = {"zh": {}}
+    products = {"concrete_options_revision": 1, "zh": {}}
     for index, key in enumerate(("grade", "special", "additive")):
         entries = {row[index * 2].strip(): str(row[index * 2 + 1]).strip() if row[index * 2 + 1] else ""
                    for row in rows if row[index * 2]}
@@ -80,7 +81,7 @@ def import_neon(customers, products, staff, staff_only=False, clients_only=False
         {"query": """
             INSERT INTO customers(inn,name,projects)
             SELECT inn,name,projects::text FROM jsonb_to_recordset($1::jsonb) AS x(inn text,name text,projects jsonb)
-            ON CONFLICT (inn) DO UPDATE SET projects=(
+            ON CONFLICT (inn) DO UPDATE SET name=EXCLUDED.name, projects=(
                 SELECT COALESCE(jsonb_agg(DISTINCT project)::text, '[]')
                 FROM jsonb_array_elements(customers.projects::jsonb || EXCLUDED.projects::jsonb) AS items(project)
             )
@@ -114,17 +115,48 @@ def staff_queries(staff):
             ON CONFLICT(role,name_key) DO UPDATE SET name=EXCLUDED.name, name_zh=EXCLUDED.name_zh""",
          "params": [json.dumps(staff, ensure_ascii=False)]},
     ]
+
+
+def import_sqlite(path, customers, products, staff, staff_only=False, clients_only=False):
+    from contextlib import closing
+    from app import initialize
+
+    initialize(sqlite_path=path)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not staff_only:
+            for customer in customers:
+                prior = db.execute("SELECT projects FROM customers WHERE inn=?", (customer["inn"],)).fetchone()
+                projects = dict.fromkeys([*(json.loads(prior[0]) if prior else []), *customer["projects"]])
+                db.execute("""INSERT INTO customers(inn,name,projects) VALUES(?,?,?)
+                    ON CONFLICT(inn) DO UPDATE SET name=excluded.name, projects=excluded.projects""",
+                    (customer["inn"], customer["name"], json.dumps(list(projects), ensure_ascii=False)))
+            if not clients_only:
+                db.execute("""INSERT INTO product_catalog(id,data) VALUES(1,?)
+                    ON CONFLICT(id) DO UPDATE SET data=excluded.data""",
+                    (json.dumps(products, ensure_ascii=False),))
+        if not clients_only:
+            db.executemany("""INSERT INTO staff_directory(role,name_key,name,name_zh)
+                VALUES(:role,:name_key,:name,:name_zh)
+                ON CONFLICT(role,name_key) DO UPDATE SET name=excluded.name, name_zh=excluded.name_zh""", staff)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--sqlite", metavar="PATH", help="use a local SQLite database instead of Neon")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--clients-only", action="store_true")
     mode.add_argument("--staff-only", action="store_true")
     args = parser.parse_args()
     customers, products, staff = parse_workbook(args.workbook, clients_only=args.clients_only)
     if args.apply:
-        import_neon(customers, products, staff, staff_only=args.staff_only, clients_only=args.clients_only)
+        options = {"staff_only": args.staff_only, "clients_only": args.clients_only}
+        if args.sqlite:
+            import_sqlite(args.sqlite, customers, products, staff, **options)
+        else:
+            import_neon(customers, products, staff, **options)
     counts = {"customers": len(customers), "projects": sum(len(c["projects"]) for c in customers)}
     if not args.clients_only:
         counts.update({key: len(products[key]) for key in ("grade", "special", "additive", "boom")})
