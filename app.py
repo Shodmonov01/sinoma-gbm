@@ -241,6 +241,41 @@ def order(db, user, data):
     return {"number": number}
 
 
+def list_customers(db):
+    return [dict(customer, projects=json.loads(customer["projects"]))
+            for customer in db.execute("SELECT inn, name, projects FROM customers ORDER BY LOWER(name), inn")]
+
+
+def import_client_rows(db, rows):
+    if not isinstance(rows, list) or not rows or len(rows) > 10000:
+        raise ValueError("excel_rows")
+    companies = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("excel_data")
+        inn, name, project = (row.get(key) for key in ("inn", "name", "project"))
+        if not all(isinstance(value, str) for value in (inn, name, project)):
+            raise ValueError("excel_data")
+        inn, name, project = inn.strip(), name.strip(), project.strip()
+        if not re.fullmatch(r"(?:[0-9]{9}|[0-9]{14})", inn) or not name or max(len(name), len(project)) > 500:
+            raise ValueError("excel_data")
+        company = companies.setdefault(inn, {"name": name, "projects": {}})
+        if project:
+            company["projects"][project] = None
+
+    db.execute("BEGIN IMMEDIATE")
+    existing = {customer["inn"]: customer["projects"] for customer in list_customers(db)}
+    project_count = 0
+    for inn, company in companies.items():
+        projects = company["projects"]
+        project_count += len(projects)
+        merged = list(dict.fromkeys([*existing.get(inn, []), *projects]))
+        db.execute("""INSERT INTO customers(inn,name,projects) VALUES(?,?,?)
+                      ON CONFLICT(inn) DO UPDATE SET name=excluded.name, projects=excluded.projects""",
+                   (inn, company["name"], json.dumps(merged, ensure_ascii=False)))
+    return {"companies": len(companies), "projects": project_count}
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, value, status=200, cookie=None, mime="application/json"):
         body = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode()
@@ -266,7 +301,10 @@ class Handler(BaseHTTPRequestHandler):
         if demo:
             path = "/api/" + path.removeprefix("/api/demo-")
         static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript"),
-                  "/demo.js": ("demo.js", "text/javascript"), "/catalog.json": ("catalog.json", "application/json")}
+                  "/demo.js": ("demo.js", "text/javascript"), "/catalog.json": ("catalog.json", "application/json"),
+                  "/clients-excel.js": ("clients-excel.js", "text/javascript"),
+                  "/vendor/xlsx.mini.min.js": ("vendor/xlsx.mini.min.js", "text/javascript"),
+                  "/vendor/SheetJS-LICENSE.txt": ("vendor/SheetJS-LICENSE.txt", "text/plain")}
         if not post and path in static:
             file, mime = static[path]
             return self.reply((ROOT / file).read_bytes(), mime=mime)
@@ -274,7 +312,8 @@ class Handler(BaseHTTPRequestHandler):
             if post and self.headers.get_content_type() != "application/json":
                 return self.reply({"error": "content type"}, 415)
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 <= size <= 32000:
+            limit = 4 * 1024 * 1024 if path == "/api/clients" else 32000
+            if not 0 <= size <= limit:
                 return self.reply({"error": "size"}, 413)
             data = json.loads(self.rfile.read(size)) if post else {}
             if not isinstance(data, dict):
@@ -350,6 +389,10 @@ class Handler(BaseHTTPRequestHandler):
         if not user:
             return {"error": "auth"}, 401
         role = user["role"]
+        if path == "/api/clients" and role == "lead" and not demo:
+            if post:
+                return import_client_rows(db, data.get("rows")), 200
+            return {"companies": list_customers(db)}, 200
         if not post and path == "/api/state":
             where, args = {"manager": ("WHERE manager=?", (user["id"],)),
                            "plant": ("", ()) if demo else ("WHERE plant=?", (user["plant"],)),
@@ -368,10 +411,7 @@ class Handler(BaseHTTPRequestHandler):
             catalog = {}
             if role == "manager":
                 catalog = products(db)
-                catalog["companies"] = [
-                    dict(customer, projects=json.loads(customer["projects"]))
-                    for customer in db.execute("SELECT * FROM customers ORDER BY LOWER(name), inn")
-                ]
+                catalog["companies"] = list_customers(db)
             profile = {k: user[k] for k in ("role", "plant", "name")}
             staff = staff_entry(db, role, user["name"])
             if staff:

@@ -1,4 +1,5 @@
 import {demoApi} from "./demo.js";
+import {downloadClients, readClients} from "./clients-excel.js";
 
 const words = {
   client_block: ["Клиент и проект", "Mijoz va loyiha", "客户与项目"],
@@ -75,6 +76,24 @@ const words = {
   delivery_to: ["Поставка по", "Yetkazish sanasi — gacha", "交付截止日期"],
   reset_filters: ["Сбросить фильтры", "Filtrlarni tozalash", "清除筛选"],
   no_results: ["Заявки не найдены", "Buyurtmalar topilmadi", "未找到订单"],
+  client_database: ["База клиентов", "Mijozlar bazasi", "客户名录"],
+  excel_upload: ["Загрузить Excel", "Excel yuklash", "导入 Excel"],
+  excel_download: ["Скачать Excel", "Excel yuklab olish", "导出 Excel"],
+  excel_hint: ["Файл .xlsx, лист «база клиентов». По ИНН обновляется название и добавляются новые проекты.", ".xlsx fayli, «база клиентов» varag‘i. STIR bo‘yicha nom yangilanadi va yangi loyihalar qo‘shiladi.", ".xlsx 文件，使用“база клиентов”工作表。按税号更新名称并添加新项目。"],
+  excel_demo: ["Данные демо сохраняются в этом браузере.", "Demo ma’lumotlari shu brauzerda saqlanadi.", "演示数据保存在当前浏览器中。"],
+  excel_working: ["Обрабатываем файл…", "Fayl qayta ishlanmoqda…", "正在处理文件…"],
+  excel_imported: ["Импорт завершён", "Import tugallandi", "导入完成"],
+  excel_company_count: ["Компании", "Kompaniyalar", "公司数"],
+  excel_project_count: ["Проекты", "Loyihalar", "项目数"],
+  excel_format: ["Выберите файл .xlsx.", ".xlsx faylini tanlang.", "请选择 .xlsx 文件。"],
+  excel_read: ["Не удалось прочитать файл Excel.", "Excel faylini o‘qib bo‘lmadi.", "无法读取 Excel 文件。"],
+  excel_sheet: ["В файле нет листа «база клиентов».", "Faylda «база клиентов» varag‘i yo‘q.", "文件中缺少“база клиентов”工作表。"],
+  excel_empty: ["На листе нет данных о клиентах.", "Varaqda mijozlar ma’lumotlari yo‘q.", "工作表中没有客户数据。"],
+  excel_row: ["Проверьте ИНН, название компании и проект в строке", "STIR, kompaniya nomi va loyihani tekshiring. Qator", "请检查税号、公司名称和项目。行号"],
+  excel_size: ["Файл слишком большой. Загрузите файл до 4 МБ или разделите список.", "Fayl juda katta. 4 MB gacha fayl yuklang yoki ro‘yxatni bo‘ling.", "文件过大。请上传不超过 4 MB 的文件，或拆分列表。"],
+  excel_rows: ["Разделите файл на части до 10 000 строк с данными.", "Faylni 10 000 tagacha ma’lumot qatoridan iborat qismlarga bo‘ling.", "请拆分文件，每份最多包含 10,000 条数据。"],
+  excel_data: ["Проверьте данные листа. ИНН должен содержать 9 или 14 цифр.", "Varaq ma’lumotlarini tekshiring. STIR 9 yoki 14 raqamdan iborat bo‘lishi kerak.", "请检查工作表数据。税号必须为 9 位或 14 位数字。"],
+  excel_session: ["Войдите снова под ролью руководителя.", "Rahbar sifatida qayta kiring.", "请重新以主管身份登录。"],
 };
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
@@ -89,6 +108,8 @@ let state;
 let pendingOrderId;
 let editingOrder;
 let filters = {};
+let excelBusy = false;
+let excelFeedback;
 let submitting = false;
 let stateRequest = 0;
 let authBusy = false;
@@ -172,6 +193,7 @@ function setMode(demoMode) {
   pendingOrderId = undefined;
   editingOrder = undefined;
   filters = {};
+  excelFeedback = undefined;
   showAuthNotice();
   const url = new URL(location.href);
   if (demo) url.searchParams.set("demo", "1");
@@ -282,6 +304,7 @@ function render(preserve = false) {
     <div class="dashboard"><section><h2>${t("days")}</h2><div class="days">${Object.entries(dashboard.days).map(([day,count]) => metric(shortDate.format(new Date(day)),count)).join("")}</div></section>
     <section><h2>${t("tomorrow")}</h2><div class="plant-columns">${plants.map(p => `<div class="plant-column"><h3>${t("plant")} №${p}</h3><div class="volumes">${["accepted","rejected","pending"].map(s => metric(t(s), (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s)).join("")}</div></div>`).join("")}</div></section></div>
     ${user.role === "manager" ? formMarkup() : ""}
+    ${user.role === "lead" ? clientsMarkup() : ""}
     <h2 class="section-title">${t("order_list")}</h2>
     <form id="order-filters"><div class="grid">
       ${field("find_orders", "search", "")}
@@ -302,9 +325,10 @@ function render(preserve = false) {
     </article>`).join("") : `<p class="empty">${t("empty")}</p>`}
     <p id="no-results" class="empty" hidden>${t("no_results")}</p>`;
   bindFilters(orders);
+  if (user.role === "lead") bindClients();
   document.querySelector("#refresh").onclick = () => { if (!authBusy) load(false, true); };
   document.querySelector("#logout").onclick = async event => {
-    if (authBusy || submitting) return;
+    if (authBusy || submitting || excelBusy) return;
     const button = event.currentTarget;
     authBusy = true;
     button.disabled = true;
@@ -317,6 +341,7 @@ function render(preserve = false) {
       pendingOrderId = undefined;
       editingOrder = undefined;
       filters = {};
+      excelFeedback = undefined;
       authBusy = false;
       showAuthNotice("signed_out");
       renderLogin();
@@ -393,6 +418,74 @@ function render(preserve = false) {
     specialPicker.onchange();
   }
 }
+function clientsMarkup() {
+  return `<section id="clients-panel" aria-labelledby="clients-title">
+    <h2 id="clients-title">${t("client_database")}</h2>
+    <p class="hint">${t("excel_hint")}</p>
+    ${demo ? `<p class="hint">${t("excel_demo")}</p>` : ""}
+    <div class="form-actions">
+      <input type="file" id="clients-file" accept=".xlsx" hidden>
+      <button type="button" id="clients-upload">${t("excel_upload")}</button>
+      <button type="button" class="secondary" id="clients-download">${t("excel_download")}</button>
+    </div>
+    <p id="clients-feedback" class="hint" role="status"></p>
+  </section>`;
+}
+
+function renderExcelFeedback() {
+  const feedback = document.querySelector("#clients-feedback");
+  if (!feedback) return;
+  document.querySelector("#clients-upload").disabled = excelBusy;
+  document.querySelector("#clients-download").disabled = excelBusy;
+  const result = excelFeedback;
+  feedback.classList.toggle("error", Boolean(result?.error));
+  if (!result) feedback.textContent = "";
+  else if (result.counts) {
+    const {companies, projects} = result.counts;
+    feedback.textContent = `${t(result.key)}. ${t("excel_company_count")} — ${companies}, ${t("excel_project_count")} — ${projects}.`;
+  } else {
+    feedback.textContent = t(result.key) + (result.row ? ` ${result.row}.` : "");
+  }
+}
+
+function bindClients() {
+  renderExcelFeedback();
+  const input = document.querySelector("#clients-file");
+  document.querySelector("#clients-upload").onclick = () => input.click();
+  input.onchange = () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    runExcelAction(async () => {
+      const rows = await readClients(file);
+      const counts = await api("clients", {rows});
+      return {key: "excel_imported", counts};
+    });
+  };
+  document.querySelector("#clients-download").onclick = () => runExcelAction(async () => {
+    const {companies} = await api("clients");
+    await downloadClients(companies);
+  });
+}
+
+async function runExcelAction(action) {
+  if (excelBusy) return;
+  excelBusy = true;
+  excelFeedback = {key: "excel_working"};
+  renderExcelFeedback();
+  try {
+    excelFeedback = await action();
+  } catch (error) {
+    const key = error.status === 401 || error.status === 403 ? "excel_session"
+      : error.status === 413 ? "excel_size"
+      : Object.hasOwn(words, error.message) ? error.message : "error";
+    excelFeedback = {key, row: error.row, error: true};
+  } finally {
+    excelBusy = false;
+    renderExcelFeedback();
+  }
+}
+
 function bindFilters(orders) {
   const form = document.querySelector("#order-filters");
   for (const [name, value] of Object.entries(filters)) form.elements[name].value = value;
