@@ -150,7 +150,7 @@ def order(db, user, data):
             return {"number": saved["number"]}
     allowed = ("plant request_date delivery contract company inn project address grade special additive volume "
                "first_truck interval method boom pump_provider pump_time pour_location slump contact phone "
-               "distance_km map_url notes").split()
+               "distance_km map_url lat lon notes").split()
     data = {key: data[key] for key in allowed if key in data}
     catalog = products(db)
     plant = int(data["plant"])
@@ -180,6 +180,17 @@ def order(db, user, data):
     if not math.isfinite(distance_km) or distance_km < 0:
         raise ValueError("distance_km")
     data["distance_km"] = distance_km
+    if data.get("lat") not in (None, "") or data.get("lon") not in (None, ""):
+        try:
+            lat, lon = float(data["lat"]), float(data["lon"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("location") from None
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("location")
+        data.update(lat=lat, lon=lon)
+    else:
+        data.pop("lat", None)
+        data.pop("lon", None)
     if data.get("map_url"):
         link = required(data, "map_url")
         url = urlsplit(link)
@@ -304,6 +315,9 @@ class Handler(BaseHTTPRequestHandler):
         static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript"),
                   "/demo.js": ("demo.js", "text/javascript"), "/catalog.json": ("catalog.json", "application/json"),
                   "/clients-excel.js": ("clients-excel.js", "text/javascript"),
+                  "/location.js": ("location.js", "text/javascript"),
+                  "/vendor/leaflet.js": ("vendor/leaflet.js", "text/javascript"),
+                  "/vendor/leaflet.css": ("vendor/leaflet.css", "text/css"),
                   "/vendor/xlsx.mini.min.js": ("vendor/xlsx.mini.min.js", "text/javascript"),
                   "/vendor/SheetJS-LICENSE.txt": ("vendor/SheetJS-LICENSE.txt", "text/plain")}
         if not post and path in static:
