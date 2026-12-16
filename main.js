@@ -1,5 +1,6 @@
 import {demoApi} from "./demo.js";
 import {downloadClients, readClients} from "./clients-excel.js";
+import {bindLocation, coordinates} from "./location.js";
 
 const words = {
   interface_language: ["Язык интерфейса", "Интерфейс тили", "界面语言"],
@@ -29,13 +30,13 @@ const words = {
   contract: ["Тип заявки", "Буюртма тури", "订单类型"], yes: ["Есть контракт", "Шартнома бор", "有合同"], no: ["Нет контракта", "Шартнома йўқ", "无合同"],
   request_date: ["Дата заявки", "Буюртма санаси", "申请日期"], delivery: ["Дата поставки", "Етказиб бериш санаси", "交付日期"],
   company: ["Компания", "Компания", "公司"], inn: ["ИНН", "СТИР", "税号"], project: ["Проект", "Лойиҳа", "项目"],
-  contract_project: ["Проект", "Лойиҳа", "项目"],
   address: ["Адрес поставки", "Етказиб бериш манзили", "交付地址"], grade: ["Марка бетона", "Бетон маркаси", "混凝土等级"],
   special: ["Специальные марки", "Махсус маркалар", "特殊要求"], additive: ["Хим. добавка", "Кимёвий қўшимча", "外加剂"],
   option_search: ["Поиск по списку", "Рўйхатдан қидириш", "搜索选项"],
   option_empty: ["Ничего не найдено", "Ҳеч нарса топилмади", "未找到选项"],
   option_clear: ["Без выбора", "Танланмаган", "不选择"],
   option_selected: ["Выбрано", "Танланган", "已选"],
+  use_project_name: ["Указать проект", "Лойиҳани кўрсатиш", "填写项目"],
   volume: ["Объём, м³", "Ҳажм, м³", "体积，m³"], first_truck: ["Прибытие первой машины", "Биринчи машинанинг келиш вақти", "首车到达时间"],
   interval: ["Интервал, мин", "Оралиқ, дақиқа", "车间隔，分钟"], method: ["Метод заливки", "Қуйиш усули", "浇筑方式"],
   manual: ["Ручная заливка", "Қўлда қуйиш", "人工浇筑"], pump: ["Автобетононасос", "Автобетон насоси", "混凝土泵车"],
@@ -46,6 +47,20 @@ const words = {
   distance: ["Расстояние от завода", "Заводдан масофа", "距工厂距离"], notes: ["Примечания", "Изоҳлар", "备注"],
   distance_km: ["Расстояние от завода, км", "Заводдан масофа, км", "距工厂距离，公里"],
   map_url: ["Ссылка на карту", "Харита ҳаволаси", "地图链接"],
+  location: ["Точка доставки", "Етказиб бериш нуқтаси", "配送位置"],
+  location_choose: ["Выбрать на карте", "Харитадан танлаш", "在地图上选择"],
+  location_change: ["Изменить точку", "Нуқтани ўзгартириш", "更改位置"],
+  location_remove: ["Убрать точку", "Нуқтани олиб ташлаш", "移除位置"],
+  location_optional: ["Можно указать точное место разгрузки.", "Юк тушириш жойини аниқ кўрсатиш мумкин.", "可标记准确的卸货地点。"],
+  location_attached: ["Точка доставки добавлена", "Етказиб бериш нуқтаси қўшилди", "已添加配送位置"],
+  location_device: ["Моё местоположение", "Жойлашувим", "我的位置"],
+  location_center: ["Выбрать центр карты", "Харита марказини танлаш", "选择地图中心"],
+  location_confirm: ["Сохранить точку", "Нуқтани сақлаш", "保存位置"],
+  location_loading: ["Подождите…", "Кутинг…", "请稍候…"],
+  location_hint: ["Нажмите на место разгрузки или переместите карту и выберите её центр.", "Юк тушириш жойини босинг ёки харитани суриб, марказини танланг.", "点击卸货地点，或移动地图后选择地图中心。"],
+  location_selected: ["Точка выбрана. Сохраните её, чтобы добавить в заявку.", "Нуқта танланди. Буюртмага қўшиш учун сақланг.", "已选定位置。保存后将添加到订单。"],
+  location_map_error: ["Карта не загрузилась. Попробуйте «Моё местоположение» или откройте карту снова.", "Харита юкланмади. «Жойлашувим»ни босинг ёки харитани қайта очинг.", "地图加载失败。请尝试“我的位置”或重新打开地图。"],
+  location_device_error: ["Не удалось получить местоположение. Проверьте разрешения или выберите точку на карте.", "Жойлашувни аниқлаб бўлмади. Рухсатларни текширинг ёки харитадан нуқтани танланг.", "无法获取位置。请检查权限或在地图上选择位置。"],
   telegram: ["Текст для Telegram", "Telegram учун матн", "Telegram 消息"],
   copied: ["Текст скопирован", "Матн нусхаланди", "已复制"],
   copy_manual: ["Текст выделен. Скопируйте его вручную.", "Матн белгиланди. Уни қўлда нусхаланг.", "文本已选中，请手动复制。"],
@@ -53,8 +68,6 @@ const words = {
   pick_client: ["Выбрать из списка", "Рўйхатдан танлаш", "从列表选择"],
   save_client: ["Клиент появится в списке после отправки заявки.", "Буюртма юборилгач, мижоз рўйхатга қўшилади.", "提交订单后，客户将加入列表。"],
   catalog_hint: ["Выберите компанию и проект из справочника.", "Компания ва лойиҳани маълумотномадан танланг.", "从名录中选择公司和项目。"],
-  no_matches: ["Компания не найдена", "Компания топилмади", "未找到公司"],
-  company_matches: ["Совпадения по компаниям", "Мос компаниялар", "匹配的公司"],
   no_projects: ["У компании нет проектов в справочнике", "Компаниянинг лойиҳалари маълумотномада йўқ", "该公司在名录中没有项目"],
   work_access: ["Рабочий вход", "Иш аккаунтига кириш", "正式登录"],
   demo_access: ["Вход в демо", "Демога кириш", "演示登录"],
@@ -155,6 +168,8 @@ function orderFieldLabel(key, value, data) {
 }
 
 function mapUrl(data) {
+  const point = coordinates(data.lat, data.lon);
+  if (point) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(point.join(","));
   if (data.map_url) {
     try {
       const url = new URL(data.map_url);
@@ -163,11 +178,7 @@ function mapUrl(data) {
       return "";
     }
   }
-  if ([data.lat, data.lon].some(value => value == null || value === "")) return "";
-  const lat = Number(data.lat);
-  const lon = Number(data.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return "";
-  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${lat},${lon}`);
+  return "";
 }
 
 function telegramText(row) {
@@ -456,7 +467,7 @@ function render(preserve = false) {
     };
   }
   if (user.role === "manager") {
-    const setClientMode = bindForm();
+    const {setClientMode, refreshLocation} = bindForm();
     if (!draft.length && editingOrder) populateEdit(editingOrder, setClientMode);
     for (const [group, name, value, checked] of draft) {
       const container = group ? document.getElementById(group) : document.querySelector("#order");
@@ -465,11 +476,11 @@ function render(preserve = false) {
       if (!control) continue;
       if (checked === undefined) control.value = value;
       else control.checked = checked;
-      if (name === "search") control.oninput();
-      else if (control.onchange) control.onchange();
+      control.onchange?.();
     }
     if (draft.length) setClientMode(addingClient);
     for (const picker of productPickers()) updateProductPicker(picker);
+    refreshLocation();
   }
 }
 
@@ -621,19 +632,19 @@ function populateEdit(row, setClientMode) {
   const contract = form.elements.contract;
   contract.value = data.contract || "no";
   contract.onchange();
-  const catalogClient = contract.value === "yes";
+  const catalogClient = state.catalog.companies.some(item => item.inn === data.inn);
   setClientMode(!catalogClient);
   if (catalogClient) {
     const company = form.querySelector('#lookup [name="company"]');
     company.value = data.inn;
     company.onchange();
-    form.elements.contract_project.value = data.project;
+    form.querySelector('#lookup [name="project"]').value = data.project || "";
   } else {
     for (const key of ["company", "inn", "project"]) {
       form.querySelector(`#manual-company [name="${key}"]`).value = data[key] ?? "";
     }
   }
-  const skip = new Set(["company", "inn", "project", "contract", "contract_project", "special", "manager", "search"]);
+  const skip = new Set(["company", "inn", "project", "contract", "special", "manager"]);
   for (const control of form.elements) {
     if (control.name && !skip.has(control.name)) control.value = data[control.name] ?? "";
   }
@@ -644,12 +655,22 @@ function populateEdit(row, setClientMode) {
 }
 
 function productPickerMarkup(key, multiple = false) {
-  const id = "product-" + key;
   const values = state.catalog[key].map(value => [value, productLabel(key, value)]);
+  return pickerMarkup(key, values, {multiple});
+}
+
+function pickerOptionsMarkup(values, multiple) {
+  const choices = multiple ? values : [["", t("option_clear")], ...values];
+  return choices.map(([value, name, hint]) => `<li><button type="button" class="product-option" data-value="${esc(value)}" aria-pressed="false"><span>${esc(name)}</span>${hint ? `<small>${esc(hint)}</small>` : ""}</button></li>`).join("");
+}
+
+function pickerMarkup(key, values, {multiple = false, custom = false} = {}) {
+  const id = "product-" + key;
+  const searchLabel = t(key === "company" ? "search" : "option_search");
   const controls = multiple
     ? values.map(([value]) => `<input type="checkbox" name="${key}" value="${esc(value)}">`).join("")
+    : custom ? `<input type="hidden" name="${key}">`
     : `<select name="${key}">${option("")}${options(values)}</select>`;
-  const choices = multiple ? values : [["", t("option_clear")], ...values];
   return `<div class="product-field">
     <span class="product-label" id="${id}-label">${t(key)}</span>
     <div hidden>${controls}</div>
@@ -658,11 +679,12 @@ function productPickerMarkup(key, multiple = false) {
         <span class="product-value" id="${id}-value">—</span>
       </summary>
       <div class="product-menu" id="${id}-menu">
-        <input type="search" class="product-search" autocomplete="off" placeholder="${t("option_search")}"
-          aria-label="${t("option_search")} · ${t(key)}" aria-controls="${id}-options">
+        <input type="search" class="product-search" autocomplete="off" maxlength="500" placeholder="${searchLabel}"
+          aria-label="${searchLabel} · ${t(key)}" aria-controls="${id}-options">
         <ul class="product-options" id="${id}-options" aria-labelledby="${id}-label">
-          ${choices.map(([value, name]) => `<li><button type="button" class="product-option" data-value="${esc(value)}" aria-pressed="false"><span>${esc(name)}</span></button></li>`).join("")}
+          ${pickerOptionsMarkup(values, multiple)}
         </ul>
+        ${custom ? '<button type="button" class="product-option product-custom" hidden></button>' : ""}
         <p class="product-empty" role="status" hidden>${t("option_empty")}</p>
       </div>
     </details>
@@ -677,14 +699,16 @@ function updateProductPicker(picker) {
   const field = picker.closest(".product-field");
   const key = picker.dataset.product;
   const multiple = picker.hasAttribute("data-multiple");
+  const control = field.querySelector(`[name="${key}"]`);
   const selected = multiple
     ? [...field.querySelectorAll("input:checked")].map(input => input.value)
-    : [field.querySelector("select").value];
+    : [control.value];
   const summary = picker.querySelector(".product-value");
-  const visible = selected.filter(Boolean).map(value => productLabel(key, value));
+  const visible = selected.filter(Boolean).map(value => control.type === "select-one"
+    ? control.selectedOptions[0].label : productLabel(key, value));
   summary.textContent = visible.length > 1 ? `${t("option_selected")} · ${visible.length}` : visible[0] || "—";
   summary.title = visible.join(", ");
-  for (const button of picker.querySelectorAll(".product-option")) {
+  for (const button of picker.querySelectorAll("[data-value]")) {
     button.setAttribute("aria-pressed", String(selected.includes(button.dataset.value)));
   }
 }
@@ -694,22 +718,29 @@ function bindProductPickers() {
     const trigger = picker.querySelector("summary");
     const search = picker.querySelector(".product-search");
     const empty = picker.querySelector(".product-empty");
-    const buttons = [...picker.querySelectorAll(".product-option")];
     const field = picker.closest(".product-field");
     const multiple = picker.hasAttribute("data-multiple");
-    const matches = buttons.map(button => [
-      button,
-      [button.textContent, button.dataset.value].map(companySearchKey),
-    ]);
+    const custom = picker.querySelector(".product-custom");
+    const key = picker.dataset.product;
     function filter() {
       const query = companySearchKey(search.value);
+      const customValue = search.value.trim();
       let count = 0;
-      for (const [button, keys] of matches) {
-        const show = !query || (button.dataset.value && keys.some(key => key.includes(query)));
+      let exact = false;
+      for (const button of picker.querySelectorAll("[data-value]")) {
+        const label = button.firstElementChild.textContent;
+        const name = companySearchKey(label);
+        const value = companySearchKey(button.dataset.value);
+        const show = !query || Boolean(value && (name.includes(query) || value.includes(query)));
+        exact ||= Boolean(value && label.toLocaleLowerCase() === customValue.toLocaleLowerCase());
         button.closest("li").hidden = !show;
         if (show) count++;
       }
-      empty.hidden = count > 0;
+      if (custom) {
+        custom.hidden = !customValue || exact || field.closest("form").elements.contract.value === "yes";
+        custom.textContent = `${t("use_project_name")} «${customValue}»`;
+      }
+      empty.hidden = count > 0 || (custom && !custom.hidden);
     }
     trigger.onclick = event => {
       event.preventDefault();
@@ -736,7 +767,7 @@ function bindProductPickers() {
         event.preventDefault();
         return;
       }
-      const available = buttons.filter(button => !button.closest("li").hidden);
+      const available = [...picker.querySelectorAll(".product-option")].filter(button => !button.closest("[hidden]"));
       if (event.key === "Enter" && event.target === search) {
         available[0]?.click();
         event.preventDefault();
@@ -747,20 +778,25 @@ function bindProductPickers() {
         event.preventDefault();
       }
     };
-    for (const button of buttons) {
-      button.onclick = () => {
-        if (multiple) {
-          const control = [...field.querySelectorAll("input[type=checkbox]")].find(input => input.value === button.dataset.value);
-          control.checked = !control.checked;
-        } else {
-          field.querySelector("select").value = button.dataset.value;
-          trigger.removeAttribute("aria-invalid");
-          picker.open = false;
-          trigger.focus({preventScroll: true});
+    picker.querySelector(".product-menu").onclick = event => {
+      const choice = event.target.closest(".product-option");
+      if (!choice) return;
+      if (multiple) {
+        const control = [...field.querySelectorAll("input[type=checkbox]")].find(input => input.value === choice.dataset.value);
+        control.checked = !control.checked;
+      } else {
+        const control = field.querySelector(`[name="${key}"]`);
+        const value = choice === custom ? search.value.trim() : choice.dataset.value;
+        if (control.value !== value) {
+          control.value = value;
+          control.onchange?.();
         }
-        updateProductPicker(picker);
-      };
-    }
+        trigger.removeAttribute("aria-invalid");
+        picker.open = false;
+        trigger.focus({preventScroll: true});
+      }
+      updateProductPicker(picker);
+    };
   }
 }
 
@@ -779,9 +815,8 @@ function formMarkup() {
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
     ${field("manager","text",`disabled value="${esc(profileName(user))}"`)}</div>
     <fieldset id="lookup" class="grid" hidden disabled>
-    <div id="company-lookup">${field("search","search",'autocomplete="off" aria-controls="company-matches"')}
-    <ul id="company-matches" aria-label="${t("company_matches")}" hidden></ul></div>
-    ${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}${select("contract_project", [])}<datalist id="client-projects"></datalist><small id="lookup-feedback" role="status"></small></fieldset>
+    ${pickerMarkup("company", catalog.companies.map(item => [item.inn, item.name, item.inn]))}
+    ${field("inn","text","readonly")}${pickerMarkup("project", [], {custom: true})}<small id="lookup-feedback" role="status"></small></fieldset>
     <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="14" pattern="(?:[0-9]{9}|[0-9]{14})"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
@@ -794,7 +829,25 @@ function formMarkup() {
     <div class="grid">${field("address")}${field("first_truck","time")}${field("interval","number",'required min="1"')}
     ${field("distance_km","text",'required inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" placeholder="17"')}
     ${field("contact")}${field("phone","tel")}
-    ${field("map_url","url",'maxlength="500" pattern="https://.+" placeholder="https://yandex.com/maps/..."')}
+    <div class="location-field">
+      <strong>${t("location")}</strong><span class="hint location-summary" aria-live="polite"></span>
+      <div class="location-actions"><button type="button" class="secondary" data-location-open></button>
+        <button type="button" class="secondary" data-location-remove hidden>${t("location_remove")}</button></div>
+      <input type="hidden" name="lat"><input type="hidden" name="lon"><input type="hidden" name="map_url">
+      <dialog class="location-dialog" aria-labelledby="location-title">
+        <h2 id="location-title">${t("location")}</h2>
+        <p class="hint location-message" role="status"></p>
+        <div class="location-map" aria-label="${t("location")}" role="region"></div>
+        <div class="location-actions">
+          <button type="button" class="secondary" data-location-device>${t("location_device")}</button>
+          <button type="button" class="secondary" data-location-center disabled>${t("location_center")}</button>
+        </div>
+        <div class="location-actions location-footer">
+          <button type="button" class="secondary" data-location-close>${t("cancel")}</button>
+          <button type="button" data-location-confirm disabled>${t("location_confirm")}</button>
+        </div>
+      </dialog>
+    </div>
     <label>${t("notes")}<textarea name="notes" maxlength="2000"></textarea></label></div>
     </fieldset>
     <p id="order-feedback" class="hint" role="status"></p><div class="form-actions order-submit"><button type="submit" ${submitting ? "disabled" : ""}>${t(editingOrder ? "save_changes" : "save")}</button>${editingOrder ? `<button type="button" id="cancel-edit" class="secondary">${t("cancel")}</button>` : ""}</div></form></section>`;
@@ -813,6 +866,7 @@ function companySearchKey(value) {
 
 function bindForm() {
   const form = document.querySelector("#order");
+  const refreshLocation = bindLocation(form, t);
   if (demo) for (const control of form.querySelectorAll("[required]")) control.required = false;
   const cancelEdit = form.querySelector("#cancel-edit");
   if (cancelEdit) cancelEdit.onclick = () => {
@@ -840,32 +894,21 @@ function bindForm() {
   const company = lookup.querySelector('[name="company"]');
   const inn = lookup.querySelector('[name="inn"]');
   const project = lookup.querySelector('[name="project"]');
-  const contractProject = lookup.querySelector('[name="contract_project"]');
-  const projectList = document.querySelector("#client-projects");
-  const search = lookup.querySelector('[name="search"]');
-  const matchesList = document.querySelector("#company-matches");
-  const searchGroup = document.querySelector("#company-lookup");
+  const companyPicker = lookup.querySelector('[data-product="company"]');
+  const projectPicker = lookup.querySelector('[data-product="project"]');
+  const projectOptions = projectPicker.querySelector(".product-options");
   const lookupFeedback = document.querySelector("#lookup-feedback");
   const companies = state.catalog.companies;
-  const indexedCompanies = companies.map(item => ({item, key: companySearchKey(item.name)}));
-  let suggestionsOpen = false;
-  const closeSuggestions = () => {
-    suggestionsOpen = false;
-    matchesList.hidden = true;
-  };
   function setClientMode(manualEntry, focus = false) {
     const withContract = contract.value === "yes";
     const adding = manualEntry && !withContract;
-    if (adding) closeSuggestions();
+    if (adding) companyPicker.open = projectPicker.open = false;
     toggle(lookup, !adding);
     toggle(manual, adding);
-    for (const [input, visible] of [[project,!withContract], [contractProject,withContract]]) {
-      input.disabled = input.closest("label").hidden = !visible;
-    }
     document.querySelector("#contract-hint").hidden = !withContract;
     clientMode.hidden = withContract;
     clientMode.textContent = t(adding ? "pick_client" : "add_client");
-    if (focus) (adding ? manual : lookup).querySelector("input").focus();
+    if (focus) (adding ? manual.querySelector("input") : companyPicker.querySelector("summary")).focus();
   }
   clientMode.onclick = () => setClientMode(manual.hidden, true);
   contract.onchange = () => {
@@ -876,98 +919,32 @@ function bindForm() {
     const selected = companies.find(item => item.inn === company.value);
     inn.value = selected?.inn || "";
     const projects = selected?.projects || [];
-    projectList.innerHTML = projects.map(v => option(v)).join("");
-    project.value = projects.length === 1 ? projects[0] : "";
-    contractProject.innerHTML = option("", "—") + projectList.innerHTML;
-    contractProject.value = project.value;
-    lookupFeedback.textContent = company.options.length === 1 ? t("no_matches") :
-      selected && !projects.length && contract.value === "yes" ? t("no_projects") : "";
+    projectOptions.innerHTML = pickerOptionsMarkup(projects.map(name => [name, name]), false);
+    if (!projects.includes(project.value)) project.value = projects.length === 1 ? projects[0] : "";
+    projectPicker.querySelector("summary").removeAttribute("aria-invalid");
+    updateProductPicker(projectPicker);
+    lookupFeedback.textContent = selected && !projects.length && contract.value === "yes" ? t("no_projects") : "";
   };
-  function updateCompanyMatches() {
-    const query = companySearchKey(search.value);
-    const taxId = /^[0-9]+$/.test(query);
-    const prefix = [];
-    const other = [];
-    for (const {item, key} of indexedCompanies) {
-      const value = taxId ? String(item.inn) : key;
-      if (value.startsWith(query)) prefix.push(item);
-      else if (value.includes(query)) other.push(item);
-    }
-    const matches = [...prefix, ...other];
-    const selected = company.value;
-    company.innerHTML = option("", "—") + matches.map(item => option(item.inn, item.name)).join("");
-    if (matches.some(item => String(item.inn) === selected)) company.value = selected;
-    if (company.value !== selected) company.onchange();
-    else if (!selected) lookupFeedback.textContent = matches.length ? "" : t("no_matches");
-    matchesList.innerHTML = "";
-    if (suggestionsOpen && query) {
-      for (const item of matches.slice(0, 8)) {
-        const li = document.createElement("li");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "secondary";
-        button.textContent = item.name;
-        const innLabel = document.createElement("small");
-        innLabel.textContent = item.inn;
-        button.append(innLabel);
-        button.onclick = () => {
-          company.value = item.inn;
-          company.onchange();
-          closeSuggestions();
-          company.focus();
-        };
-        li.append(button);
-        matchesList.append(li);
-      }
-    }
-    matchesList.hidden = !matchesList.children.length;
-  }
-  search.oninput = event => {
-    suggestionsOpen = Boolean(event);
-    updateCompanyMatches();
-  };
-  search.onfocus = () => {
-    suggestionsOpen = true;
-    updateCompanyMatches();
-  };
-  searchGroup.onfocusout = event => {
-    if (!searchGroup.contains(event.relatedTarget)) closeSuggestions();
-  };
-  searchGroup.onkeydown = event => {
-    if (event.key === "Enter" && event.target === search && !event.isComposing) {
-      matchesList.querySelector("button")?.click();
-      event.preventDefault();
-    } else if (event.key === "Escape" && !matchesList.hidden) {
-      search.focus();
-      closeSuggestions();
-      event.preventDefault();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      if (matchesList.hidden && event.target === search && event.key === "ArrowDown") {
-        suggestionsOpen = true;
-        updateCompanyMatches();
-      }
-      if (matchesList.hidden) return;
-      const buttons = [...matchesList.querySelectorAll("button")];
-      const index = buttons.indexOf(event.target);
-      const target = event.key === "ArrowDown" ? buttons[Math.min(index + 1, buttons.length - 1)] :
-        buttons[index - 1] || search;
-      target.focus();
-      event.preventDefault();
-    }
-  };
-  updateCompanyMatches();
   setClientMode(!companies.length);
   form.onsubmit = async event => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || form.querySelector(".location-dialog").open) return;
     const values = new FormData(form);
     const data = Object.fromEntries(values);
-    if (demo && manual.hidden) {
-      data.company = state.catalog.companies.find(item => item.inn === data.inn)?.name || "";
+    if (manual.hidden) {
+      const selected = companies.find(item => item.inn === data.inn);
+      data.company = selected?.name || "";
+      if (!demo) {
+        const invalid = !selected ? "company" :
+          !data.project || (data.contract === "yes" && !selected.projects.includes(data.project)) ? "project" : "";
+        if (invalid) {
+          const trigger = lookup.querySelector(`[data-product="${invalid}"] summary`);
+          trigger.setAttribute("aria-invalid", "true");
+          trigger.focus();
+          return fail({status: 400, message: invalid}, document.querySelector("#order-feedback"));
+        }
+      }
     }
-    delete data.search;
-    if (data.contract === "yes") data.project = data.contract_project;
-    delete data.contract_project;
     data.special = values.getAll("special").filter(Boolean);
     if (!demo && !data.grade) {
       const grade = form.querySelector('[data-product="grade"] summary');
@@ -1002,7 +979,7 @@ function bindForm() {
       if (submit) submit.disabled = false;
     }
   };
-  return setClientMode;
+  return {setClientMode, refreshLocation};
 }
 function updateLanguageAttributes() {
   document.documentElement.lang = locales[Number(language.value)];
