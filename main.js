@@ -1,80 +1,100 @@
 import {demoApi} from "./demo.js";
+import {downloadClients, readClients} from "./clients-excel.js";
 
 const words = {
-  client_block: ["Клиент и проект", "Mijoz va loyiha", "客户与项目"],
-  concrete_block: ["Бетон и подача", "Beton va quyish", "混凝土与浇筑"],
-  delivery_block: ["Доставка и контакты", "Yetkazish va aloqa", "配送与联系"],
-  order_list: ["Список заявок", "Buyurtmalar ro‘yxati", "订单列表"],
-  password: ["Демо-пароль", "Demo parol", "演示密码"],
-  title: ["Заявки на бетон", "Beton buyurtmalari", "混凝土订单"],
-  login: ["Войти", "Kirish", "登录"], invite: ["Код приглашения", "Taklif kodi", "邀请码"],
-  logout: ["Выйти", "Chiqish", "退出"], create: ["Новая заявка", "Yangi buyurtma", "新订单"],
-  plant: ["Завод", "Zavod", "工厂"], manager: ["Ответственный менеджер", "Mas’ul menejer", "负责经理"],
-  contract: ["Тип заявки", "Buyurtma turi", "订单类型"], yes: ["Есть контракт", "Shartnoma bor", "有合同"], no: ["Нет контракта", "Shartnoma yo‘q", "无合同"],
-  request_date: ["Дата заявки", "Buyurtma sanasi", "申请日期"], delivery: ["Дата поставки", "Yetkazish sanasi", "交付日期"],
-  company: ["Компания", "Kompaniya", "公司"], inn: ["ИНН", "STIR", "税号"], project: ["Проект", "Loyiha", "项目"],
-  contract_project: ["Проект", "Loyiha", "项目"],
-  address: ["Адрес поставки", "Yetkazish manzili", "交付地址"], grade: ["Марка бетона", "Beton markasi", "混凝土等级"],
-  special: ["Специальные марки", "Maxsus markalar", "特殊等级"], additive: ["Добавка", "Qo‘shimcha", "添加剂"],
-  special_choose: ["Выберите при необходимости", "Kerak bo‘lsa, tanlang", "按需选择"],
-  volume: ["Объём, м³", "Hajm, m³", "体积，m³"], first_truck: ["Прибытие первой машины", "Birinchi mashina kelishi", "首车到达时间"],
-  interval: ["Интервал, мин", "Oraliq, daqiqa", "车间隔，分钟"], method: ["Метод заливки", "Quyish usuli", "浇筑方式"],
-  manual: ["Ручная заливка", "Qo‘lda quyish", "人工浇筑"], pump: ["Автобетононасос", "Avtobeton nasosi", "混凝土泵车"],
-  boom: ["Длина стрелы", "Strela uzunligi", "泵车臂长"], pump_provider: ["Кто предоставляет насос", "Nasos yetkazuvchisi", "泵车提供方"],
-  client: ["Клиент", "Mijoz", "客户"], pump_time: ["Прибытие насоса", "Nasos kelishi", "泵车到达时间"],
-  pour_location: ["Место заливки", "Quyish joyi", "浇筑位置"], slump: ["Конус осадки", "Konus cho‘kishi", "坍落度"],
-  contact: ["Контактное лицо", "Aloqa uchun shaxs", "联系人"], phone: ["Телефон", "Telefon", "电话"],
-  distance: ["Расстояние от завода", "Zavoddan masofa", "距工厂距离"], notes: ["Примечания", "Izohlar", "备注"],
-  distance_km: ["Расстояние от завода, км", "Zavoddan masofa, km", "距工厂距离，公里"],
-  map_url: ["Ссылка на карту", "Xarita havolasi", "地图链接"],
-  telegram: ["Текст для Telegram", "Telegram uchun matn", "Telegram 消息"],
-  copied: ["Текст скопирован", "Matn nusxalandi", "已复制"],
-  copy_manual: ["Текст выделен. Скопируйте его вручную.", "Matn belgilandi. Uni qo‘lda nusxalang.", "文本已选中，请手动复制。"],
-  add_client: ["Добавить клиента", "Mijoz qo‘shish", "添加客户"],
-  pick_client: ["Выбрать из списка", "Ro‘yxatdan tanlash", "从列表选择"],
-  save_client: ["Клиент появится в списке после отправки заявки.", "Buyurtma yuborilgach, mijoz ro‘yxatga qo‘shiladi.", "提交订单后，客户将加入列表。"],
-  catalog_hint: ["Выберите компанию и проект из справочника.", "Kompaniya va loyihani ma’lumotnomadan tanlang.", "从名录中选择公司和项目。"],
-  no_matches: ["Компания не найдена", "Kompaniya topilmadi", "未找到公司"],
-  company_matches: ["Совпадения по компаниям", "Mos kompaniyalar", "匹配的公司"],
-  no_projects: ["У компании нет проектов в справочнике", "Kompaniyaning loyihalari topilmadi", "该公司在名录中没有项目"],
-  work_access: ["Рабочий вход", "Ishchi kirish", "正式登录"],
-  demo_access: ["Вход в демо", "Demoga kirish", "演示登录"],
-  open_demo: ["Открыть демо", "Demoni ochish", "打开演示"],
-  demo_help: ["Тестовые пароли: manager1, dispatcher или owner.", "Sinov parollari: manager1, dispatcher yoki owner.", "演示密码：manager1、dispatcher 或 owner。"],
-  telegram_login: ["Менеджеры и руководители входят через Telegram. Диспетчерская может войти здесь по приглашению.", "Menejer va rahbarlar Telegram orqali kiradi. Dispetcher bu yerda taklif kodi orqali kirishi mumkin.", "经理和主管通过 Telegram 登录。调度员可使用邀请码登录。"],
-  telegram_continue: ["Войти через Telegram", "Telegram orqali kirish", "通过 Telegram 登录"],
-  invite_invalid: ["Код приглашения неверный или уже использован.", "Taklif kodi noto‘g‘ri yoki ishlatilgan.", "邀请码无效或已使用。"],
-  invite_required: ["Первый вход требует кода приглашения.", "Birinchi kirish uchun taklif kodi kerak.", "首次登录需要邀请码。"],
-  telegram_required: ["Для этого приглашения откройте приложение через @sinoma_bot.", "Bu taklif uchun ilovani @sinoma_bot orqali oching.", "请通过 @sinoma_bot 打开应用以使用此邀请码。"],
-  telegram_expired: ["Проверка Telegram устарела. Закройте мини‑апп и откройте его заново через бота.", "Telegram tekshiruvi eskirgan. Mini-ilovani yoping va bot orqali qayta oching.", "Telegram 验证已过期。请关闭小程序并通过机器人重新打开。"],
-  telegram_invalid: ["Не удалось подтвердить аккаунт Telegram. Закройте мини‑апп и откройте его заново через бота.", "Telegram hisobini tasdiqlab bo‘lmadi. Mini-ilovani yoping va bot orqali qayta oching.", "无法验证 Telegram 账号。请关闭小程序并通过机器人重新打开。"],
-  telegram_linked: ["У этого Telegram-аккаунта уже есть привязка. Войдите через Telegram без кода.", "Bu Telegram hisobi allaqachon bog‘langan. Taklif kodisiz Telegram orqali kiring.", "此 Telegram 账号已绑定。请直接通过 Telegram 登录。"],
-  signed_out: ["Вы вышли из аккаунта.", "Hisobdan chiqdingiz.", "您已退出登录。"],
-  invalid_field: ["Проверьте поле", "Maydonni tekshiring", "请检查字段"],
-  invalid_login: ["Не удалось войти. Проверьте код или пароль.", "Kirish amalga oshmadi. Kod yoki parolni tekshiring.", "登录失败，请检查邀请码或密码。"],
-  status_changed: ["Статус уже изменён. Список обновлён.", "Holat allaqachon o‘zgargan. Ro‘yxat yangilandi.", "状态已更新，列表已刷新。"],
-  map: ["Открыть на карте", "Xaritada ochish", "在地图中打开"],
-  copy_telegram: ["Скопировать для Telegram", "Telegram uchun nusxalash", "复制到 Telegram"],
-  pending: ["В обработке", "Ko‘rib chiqilmoqda", "处理中"], accepted: ["Принято", "Qabul qilindi", "已接受"],
-  rejected: ["Отказано", "Rad etildi", "已拒绝"], accept: ["Принять", "Qabul qilish", "接受"],
-  reject: ["Отказать", "Rad etish", "拒绝"], save: ["Отправить", "Yuborish", "提交"],
-  days: ["Принято на ближайшие 5 дней", "Keyingi 5 kunga qabul qilingan", "未来五天已接受订单"],
-  tomorrow: ["Объёмы на завтра", "Ertangi hajmlar", "明日体积"],
-  search: ["ИНН или название компании", "STIR yoki kompaniya nomi", "税号或公司名称"],
-  refresh: ["Обновить", "Yangilash", "刷新"], empty: ["Заявок пока нет", "Buyurtmalar yo‘q", "暂无订单"],
-  error: ["Не удалось выполнить операцию", "Amal bajarilmadi", "操作失败"],
-  saved: ["Заявка отправлена", "Buyurtma yuborildi", "订单已提交"],
-  edit: ["Изменить", "Tahrirlash", "编辑"],
-  editing: ["Редактирование заявки", "Buyurtmani tahrirlash", "编辑订单"],
-  save_changes: ["Сохранить изменения", "O‘zgarishlarni saqlash", "保存更改"],
-  updated: ["Изменения сохранены", "O‘zgarishlar saqlandi", "更改已保存"],
-  cancel: ["Отмена", "Bekor qilish", "取消"],
-  find_orders: ["Поиск по номеру, компании, проекту или телефону", "Raqam, kompaniya, loyiha yoki telefon bo‘yicha qidirish", "按订单号、公司、项目或电话搜索"],
-  status: ["Статус", "Holat", "状态"],
-  delivery_from: ["Поставка с", "Yetkazish sanasi — dan", "交付起始日期"],
-  delivery_to: ["Поставка по", "Yetkazish sanasi — gacha", "交付截止日期"],
-  reset_filters: ["Сбросить фильтры", "Filtrlarni tozalash", "清除筛选"],
-  no_results: ["Заявки не найдены", "Buyurtmalar topilmadi", "未找到订单"],
+  interface_language: ["Язык интерфейса", "Интерфейс тили", "界面语言"],
+  client_block: ["Клиент и проект", "Мижоз ва лойиҳа", "客户与项目"],
+  concrete_block: ["Бетон и подача", "Бетон ва қуйиш", "混凝土与浇筑"],
+  delivery_block: ["Доставка и контакты", "Етказиб бериш ва алоқа", "配送与联系"],
+  order_list: ["Список заявок", "Буюртмалар рўйхати", "订单列表"],
+  password: ["Демо-пароль", "Демо пароли", "演示密码"],
+  title: ["Заявки на бетон", "Бетон буюртмалари", "混凝土订单"],
+  login: ["Войти", "Кириш", "登录"], invite: ["Код приглашения", "Таклиф коди", "邀请码"],
+  logout: ["Выйти", "Чиқиш", "退出"], create: ["Новая заявка", "Янги буюртма", "新订单"],
+  plant: ["Завод", "Завод", "工厂"], manager: ["Ответственный менеджер", "Масъул менежер", "负责经理"],
+  contract: ["Тип заявки", "Буюртма тури", "订单类型"], yes: ["Есть контракт", "Шартнома бор", "有合同"], no: ["Нет контракта", "Шартнома йўқ", "无合同"],
+  request_date: ["Дата заявки", "Буюртма санаси", "申请日期"], delivery: ["Дата поставки", "Етказиб бериш санаси", "交付日期"],
+  company: ["Компания", "Компания", "公司"], inn: ["ИНН", "СТИР", "税号"], project: ["Проект", "Лойиҳа", "项目"],
+  contract_project: ["Проект", "Лойиҳа", "项目"],
+  address: ["Адрес поставки", "Етказиб бериш манзили", "交付地址"], grade: ["Марка бетона", "Бетон маркаси", "混凝土等级"],
+  special: ["Специальные марки", "Махсус маркалар", "特殊要求"], additive: ["Хим. добавка", "Кимёвий қўшимча", "外加剂"],
+  special_choose: ["Выберите при необходимости", "Керак бўлса, танланг", "按需选择"],
+  volume: ["Объём, м³", "Ҳажм, м³", "体积，m³"], first_truck: ["Прибытие первой машины", "Биринчи машинанинг келиш вақти", "首车到达时间"],
+  interval: ["Интервал, мин", "Оралиқ, дақиқа", "车间隔，分钟"], method: ["Метод заливки", "Қуйиш усули", "浇筑方式"],
+  manual: ["Ручная заливка", "Қўлда қуйиш", "人工浇筑"], pump: ["Автобетононасос", "Автобетон насоси", "混凝土泵车"],
+  boom: ["Длина стрелы", "Стрела узунлиги", "泵车臂长"], pump_provider: ["Кто предоставляет насос", "Насосни ким беради", "泵车提供方"],
+  client: ["Клиент", "Мижоз", "客户"], pump_time: ["Прибытие насоса", "Насоснинг келиш вақти", "泵车到达时间"],
+  pour_location: ["Место заливки", "Қуйиш жойи", "浇筑位置"], slump: ["Конус осадки", "Конус чўкиши", "坍落度"],
+  contact: ["Контактное лицо", "Алоқа учун шахс", "联系人"], phone: ["Телефон", "Телефон", "电话"],
+  distance: ["Расстояние от завода", "Заводдан масофа", "距工厂距离"], notes: ["Примечания", "Изоҳлар", "备注"],
+  distance_km: ["Расстояние от завода, км", "Заводдан масофа, км", "距工厂距离，公里"],
+  map_url: ["Ссылка на карту", "Харита ҳаволаси", "地图链接"],
+  telegram: ["Текст для Telegram", "Telegram учун матн", "Telegram 消息"],
+  copied: ["Текст скопирован", "Матн нусхаланди", "已复制"],
+  copy_manual: ["Текст выделен. Скопируйте его вручную.", "Матн белгиланди. Уни қўлда нусхаланг.", "文本已选中，请手动复制。"],
+  add_client: ["Добавить клиента", "Мижоз қўшиш", "添加客户"],
+  pick_client: ["Выбрать из списка", "Рўйхатдан танлаш", "从列表选择"],
+  save_client: ["Клиент появится в списке после отправки заявки.", "Буюртма юборилгач, мижоз рўйхатга қўшилади.", "提交订单后，客户将加入列表。"],
+  catalog_hint: ["Выберите компанию и проект из справочника.", "Компания ва лойиҳани маълумотномадан танланг.", "从名录中选择公司和项目。"],
+  no_matches: ["Компания не найдена", "Компания топилмади", "未找到公司"],
+  company_matches: ["Совпадения по компаниям", "Мос компаниялар", "匹配的公司"],
+  no_projects: ["У компании нет проектов в справочнике", "Компаниянинг лойиҳалари маълумотномада йўқ", "该公司在名录中没有项目"],
+  work_access: ["Рабочий вход", "Иш аккаунтига кириш", "正式登录"],
+  demo_access: ["Вход в демо", "Демога кириш", "演示登录"],
+  open_demo: ["Открыть демо", "Демони очиш", "打开演示"],
+  demo_help: ["Тестовые пароли: manager1, dispatcher или owner.", "Синов пароллари: manager1, dispatcher ёки owner.", "演示密码：manager1、dispatcher 或 owner。"],
+  telegram_login: ["Менеджеры и руководители входят через Telegram. Диспетчерская может войти здесь по приглашению.", "Менежерлар ва раҳбарлар Telegram орқали киради. Диспетчер бу ерда таклиф коди орқали кириши мумкин.", "经理和主管通过 Telegram 登录。调度员可使用邀请码登录。"],
+  telegram_continue: ["Войти через Telegram", "Telegram орқали кириш", "通过 Telegram 登录"],
+  invite_invalid: ["Код приглашения неверный или уже использован.", "Таклиф коди нотўғри ёки ишлатилган.", "邀请码无效或已使用。"],
+  invite_required: ["Первый вход требует кода приглашения.", "Биринчи кириш учун таклиф коди керак.", "首次登录需要邀请码。"],
+  telegram_required: ["Для этого приглашения откройте приложение через @sinoma_bot.", "Таклифдан фойдаланиш учун иловани @sinoma_bot орқали очинг.", "请通过 @sinoma_bot 打开应用以使用此邀请码。"],
+  telegram_expired: ["Проверка Telegram устарела. Закройте мини‑апп и откройте его заново через бота.", "Telegram текширувининг муддати тугади. Мини иловани ёпинг ва бот орқали қайта очинг.", "Telegram 验证已过期。请关闭小程序并通过机器人重新打开。"],
+  telegram_invalid: ["Не удалось подтвердить аккаунт Telegram. Закройте мини‑апп и откройте его заново через бота.", "Telegram ҳисобини тасдиқлаб бўлмади. Мини иловани ёпинг ва бот орқали қайта очинг.", "无法验证 Telegram 账号。请关闭小程序并通过机器人重新打开。"],
+  telegram_linked: ["У этого Telegram-аккаунта уже есть привязка. Войдите через Telegram без кода.", "Бу Telegram ҳисоби аллақачон боғланган. Telegram орқали таклиф кодисиз киринг.", "此 Telegram 账号已绑定。请直接通过 Telegram 登录。"],
+  signed_out: ["Вы вышли из аккаунта.", "Ҳисобдан чиқдингиз.", "您已退出登录。"],
+  invalid_field: ["Проверьте поле", "Майдонни текширинг", "请检查字段"],
+  invalid_login: ["Не удалось войти. Проверьте код или пароль.", "Кириб бўлмади. Код ёки паролни текширинг.", "登录失败，请检查邀请码或密码。"],
+  status_changed: ["Статус уже изменён. Список обновлён.", "Ҳолат аллақачон ўзгарган. Рўйхат янгиланди.", "状态已更新，列表已刷新。"],
+  map: ["Открыть на карте", "Харитада очиш", "在地图中打开"],
+  copy_telegram: ["Скопировать для Telegram", "Telegram учун нусхалаш", "复制到 Telegram"],
+  pending: ["В обработке", "Кўриб чиқилмоқда", "处理中"], accepted: ["Принято", "Қабул қилинди", "已接受"],
+  rejected: ["Отказано", "Рад этилди", "已拒绝"], accept: ["Принять", "Қабул қилиш", "接受"],
+  reject: ["Отказать", "Рад этиш", "拒绝"], save: ["Отправить", "Юбориш", "提交"],
+  days: ["Принято на ближайшие 5 дней", "Келаси 5 кунга қабул қилинган буюртмалар", "未来五天已接受订单"],
+  tomorrow: ["Объёмы на завтра", "Эртанги ҳажмлар", "明日体积"],
+  search: ["ИНН или название компании", "СТИР ёки компания номи", "税号或公司名称"],
+  refresh: ["Обновить", "Янгилаш", "刷新"], empty: ["Заявок пока нет", "Ҳозирча буюртмалар йўқ", "暂无订单"],
+  error: ["Не удалось выполнить операцию", "Амал бажарилмади", "操作失败"],
+  saved: ["Заявка отправлена", "Буюртма юборилди", "订单已提交"],
+  edit: ["Изменить", "Таҳрирлаш", "编辑"],
+  editing: ["Редактирование заявки", "Буюртмани таҳрирлаш", "编辑订单"],
+  save_changes: ["Сохранить изменения", "Ўзгаришларни сақлаш", "保存更改"],
+  updated: ["Изменения сохранены", "Ўзгаришлар сақланди", "更改已保存"],
+  cancel: ["Отмена", "Бекор қилиш", "取消"],
+  find_orders: ["Поиск по номеру, компании, проекту или телефону", "Рақам, компания, лойиҳа ёки телефон бўйича қидириш", "按订单号、公司、项目或电话搜索"],
+  status: ["Статус", "Ҳолат", "状态"],
+  delivery_from: ["Поставка с", "Етказиб бериш санаси (дан)", "交付起始日期"],
+  delivery_to: ["Поставка по", "Етказиб бериш санаси (гача)", "交付截止日期"],
+  reset_filters: ["Сбросить фильтры", "Фильтрларни тозалаш", "清除筛选"],
+  no_results: ["Заявки не найдены", "Буюртмалар топилмади", "未找到订单"],
+  client_database: ["База клиентов", "Мижозлар базаси", "客户名录"],
+  excel_upload: ["Загрузить Excel", "Excel юклаш", "导入 Excel"],
+  excel_download: ["Скачать Excel", "Excel файлини юклаб олиш", "导出 Excel"],
+  excel_hint: ["Файл .xlsx, лист «база клиентов». По ИНН обновляется название и добавляются новые проекты.", ".xlsx файлидаги «база клиентов» варағидан фойдаланинг. СТИР бўйича компания номи янгиланади ва янги лойиҳалар қўшилади.", ".xlsx 文件，使用“база клиентов”工作表。按税号更新名称并添加新项目。"],
+  excel_demo: ["Данные демо сохраняются в этом браузере.", "Демо маълумотлари шу браузерда сақланади.", "演示数据保存在当前浏览器中。"],
+  excel_working: ["Обрабатываем файл…", "Файл қайта ишланмоқда…", "正在处理文件…"],
+  excel_imported: ["Импорт завершён", "Импорт якунланди", "导入完成"],
+  excel_company_count: ["Компании", "Компаниялар", "公司数"],
+  excel_project_count: ["Проекты", "Лойиҳалар", "项目数"],
+  excel_format: ["Выберите файл .xlsx.", ".xlsx файлини танланг.", "请选择 .xlsx 文件。"],
+  excel_read: ["Не удалось прочитать файл Excel.", "Excel файлини ўқиб бўлмади.", "无法读取 Excel 文件。"],
+  excel_sheet: ["В файле нет листа «база клиентов».", "Файлда «база клиентов» варағи йўқ.", "文件中缺少“база клиентов”工作表。"],
+  excel_empty: ["На листе нет данных о клиентах.", "Варақда мижозлар ҳақида маълумот йўқ.", "工作表中没有客户数据。"],
+  excel_row: ["Проверьте ИНН, название компании и проект в строке", "СТИР, компания номи ва лойиҳани текширинг. Қатор", "请检查税号、公司名称和项目。行号"],
+  excel_size: ["Файл слишком большой. Загрузите файл до 4 МБ или разделите список.", "Файл жуда катта. 4 МБ гача файл юкланг ёки рўйхатни бўлинг.", "文件过大。请上传不超过 4 MB 的文件，或拆分列表。"],
+  excel_rows: ["Разделите файл на части до 10 000 строк с данными.", "Файлни ҳар бирида 10 000 тагача маълумот қатори бўлган қисмларга бўлинг.", "请拆分文件，每份最多包含 10,000 条数据。"],
+  excel_data: ["Проверьте данные листа. ИНН должен содержать 9 или 14 цифр.", "Варақдаги маълумотларни текширинг. СТИР 9 ёки 14 рақамдан иборат бўлиши керак.", "请检查工作表数据。税号必须为 9 位或 14 位数字。"],
+  excel_session: ["Войдите снова под ролью руководителя.", "Раҳбар сифатида қайта киринг.", "请重新以主管身份登录。"],
 };
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
@@ -85,22 +105,35 @@ const manualLogoutKey = "sinoma-work-signed-out";
 brand.textContent = demo ? "SINOMA GBM · DEMO" : "SINOMA GBM";
 const language = document.querySelector("#language");
 language.value = localStorage.getItem("language") || "0";
+if (!language.value) language.value = "0";
+const locales = ["ru", "uz-Cyrl-UZ", "zh"];
 let state;
 let pendingOrderId;
 let editingOrder;
 let filters = {};
+let excelBusy = false;
+let excelFeedback;
 let submitting = false;
 let stateRequest = 0;
 let authBusy = false;
 let needsInvite = false;
 let authNotice;
 const t = key => words[key]?.[Number(language.value)] || key;
+const productLabel = (key, value) =>
+  state.catalog[["ru", "uz", "zh"][Number(language.value)]]?.[key]?.[value] ?? value;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const option = (value, label = value) => `<option value="${esc(value)}">${esc(label)}</option>`;
 const options = values => values.map(v => Array.isArray(v) ? option(...v) : option(v, t(v))).join("");
 const field = (key, type = "text", attrs = "required") => `<label>${t(key)}<input name="${key}" type="${type}" ${attrs}></label>`;
 const select = (key, values, attrs = "required") => `<label>${t(key)}<select name="${key}" ${attrs}>${option("", "—")}${options(values)}</select></label>`;
 const profileName = user => language.value === "2" && user.name_zh ? user.name_zh : user.name;
+
+function orderFieldLabel(key, value, data) {
+  if (key === "manager") return profileName({name: value, name_zh: data.manager_zh});
+  if (key === "special") return value.map(item => productLabel(key, item)).join(", ");
+  if (key === "grade" || key === "additive") return productLabel(key, value);
+  return t(value);
+}
 
 function mapUrl(data) {
   if (data.map_url) {
@@ -137,7 +170,7 @@ function telegramText(row) {
     line("联系人 / Контакт", [d.contact, d.phone].filter(Boolean).join(" ")),
     ...["pour_location", "grade", "slump"].map(labeled),
     line("特殊等级 / Специальные марки", d.special?.join(", ")),
-    line("添加剂 / Добавка", d.additive),
+    line("外加剂 / Хим. добавка", d.additive),
     line("浇筑方式 / Метод заливки", d.method === "pump" ? "泵送 / Автобетононасос" : d.method === "manual" ? "人工 / Ручная" : ""),
     d.method === "pump" && line("泵车 / Насос", [d.boom, d.pump_provider === "plant" ? "工厂 / Завод" : "客户 / Клиент", d.pump_time].filter(Boolean).join(" · ")),
     line("计划方量 / Объём", `${row.volume} м³`),
@@ -172,6 +205,7 @@ function setMode(demoMode) {
   pendingOrderId = undefined;
   editingOrder = undefined;
   filters = {};
+  excelFeedback = undefined;
   showAuthNotice();
   const url = new URL(location.href);
   if (demo) url.searchParams.set("demo", "1");
@@ -275,24 +309,26 @@ function render(preserve = false) {
   const {user, orders, dashboard} = state;
   const plants = user.plant && !demo ? [user.plant] : [1, 2];
   const metric = (label, value, status = "") => `<div class="metric ${status}">${esc(label)}<strong>${esc(value)}</strong></div>`;
-  const locale = ["ru", "uz", "zh"][Number(language.value)];
+  const locale = locales[Number(language.value)];
   const shortDate = new Intl.DateTimeFormat(locale, {day:"numeric",month:"short",timeZone:"UTC"});
   app.innerHTML = `<section class="hero"><div><div class="toolbar"><strong>${esc(profileName(user))}</strong><button id="refresh">${t("refresh")}</button><button id="logout">${t("logout")}</button></div>
     <h1>${t("title")}</h1></div>${user.role === "manager" ? `<a class="primary-link" href="#new-order">${t("create")}</a>` : ""}</section>
     <div class="dashboard"><section><h2>${t("days")}</h2><div class="days">${Object.entries(dashboard.days).map(([day,count]) => metric(shortDate.format(new Date(day)),count)).join("")}</div></section>
     <section><h2>${t("tomorrow")}</h2><div class="plant-columns">${plants.map(p => `<div class="plant-column"><h3>${t("plant")} №${p}</h3><div class="volumes">${["accepted","rejected","pending"].map(s => metric(t(s), (dashboard.tomorrow[p + ":" + s] || 0).toLocaleString(locale) + " m³", s)).join("")}</div></div>`).join("")}</div></section></div>
     ${user.role === "manager" ? formMarkup() : ""}
+    ${user.role === "lead" ? clientsMarkup() : ""}
     <h2 class="section-title">${t("order_list")}</h2>
     <form id="order-filters"><div class="grid">
       ${field("find_orders", "search", "")}
       ${select("plant", plants.map(plant => [plant, plant]), "")}
       ${select("status", ["pending", "accepted", "rejected"], "")}
-      ${select("grade", [...new Set(orders.map(row => row.data.grade).filter(Boolean))].sort(), "")}
+      ${select("grade", [...new Set(orders.map(row => row.data.grade).filter(Boolean))].sort()
+        .map(value => [value, productLabel("grade", value)]), "")}
       ${select("method", ["manual", "pump"], "")}
       ${field("delivery_from", "date", "")}${field("delivery_to", "date", "")}
     </div><button type="reset" class="secondary">${t("reset_filters")}</button></form>
     ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || "—")}</span><span class="order-meta">${esc(row.number)} · ${esc(row.delivery || "—")} · ${esc(row.volume)} m³</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span></summary>
-      <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(k === "manager" ? profileName({name:v, name_zh:row.data.manager_zh}) : t(v))}</dd></div>`).join("")}</dl>
+      <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(orderFieldLabel(k, v, row.data))}</dd></div>`).join("")}</dl>
       ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
@@ -302,9 +338,10 @@ function render(preserve = false) {
     </article>`).join("") : `<p class="empty">${t("empty")}</p>`}
     <p id="no-results" class="empty" hidden>${t("no_results")}</p>`;
   bindFilters(orders);
+  if (user.role === "lead") bindClients();
   document.querySelector("#refresh").onclick = () => { if (!authBusy) load(false, true); };
   document.querySelector("#logout").onclick = async event => {
-    if (authBusy || submitting) return;
+    if (authBusy || submitting || excelBusy) return;
     const button = event.currentTarget;
     authBusy = true;
     button.disabled = true;
@@ -317,6 +354,7 @@ function render(preserve = false) {
       pendingOrderId = undefined;
       editingOrder = undefined;
       filters = {};
+      excelFeedback = undefined;
       authBusy = false;
       showAuthNotice("signed_out");
       renderLogin();
@@ -393,6 +431,74 @@ function render(preserve = false) {
     specialPicker.onchange();
   }
 }
+function clientsMarkup() {
+  return `<section id="clients-panel" aria-labelledby="clients-title">
+    <h2 id="clients-title">${t("client_database")}</h2>
+    <p class="hint">${t("excel_hint")}</p>
+    ${demo ? `<p class="hint">${t("excel_demo")}</p>` : ""}
+    <div class="form-actions">
+      <input type="file" id="clients-file" accept=".xlsx" hidden>
+      <button type="button" id="clients-upload">${t("excel_upload")}</button>
+      <button type="button" class="secondary" id="clients-download">${t("excel_download")}</button>
+    </div>
+    <p id="clients-feedback" class="hint" role="status"></p>
+  </section>`;
+}
+
+function renderExcelFeedback() {
+  const feedback = document.querySelector("#clients-feedback");
+  if (!feedback) return;
+  document.querySelector("#clients-upload").disabled = excelBusy;
+  document.querySelector("#clients-download").disabled = excelBusy;
+  const result = excelFeedback;
+  feedback.classList.toggle("error", Boolean(result?.error));
+  if (!result) feedback.textContent = "";
+  else if (result.counts) {
+    const {companies, projects} = result.counts;
+    feedback.textContent = `${t(result.key)}. ${t("excel_company_count")} — ${companies}, ${t("excel_project_count")} — ${projects}.`;
+  } else {
+    feedback.textContent = t(result.key) + (result.row ? ` ${result.row}.` : "");
+  }
+}
+
+function bindClients() {
+  renderExcelFeedback();
+  const input = document.querySelector("#clients-file");
+  document.querySelector("#clients-upload").onclick = () => input.click();
+  input.onchange = () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    runExcelAction(async () => {
+      const rows = await readClients(file);
+      const counts = await api("clients", {rows});
+      return {key: "excel_imported", counts};
+    });
+  };
+  document.querySelector("#clients-download").onclick = () => runExcelAction(async () => {
+    const {companies} = await api("clients");
+    await downloadClients(companies);
+  });
+}
+
+async function runExcelAction(action) {
+  if (excelBusy) return;
+  excelBusy = true;
+  excelFeedback = {key: "excel_working"};
+  renderExcelFeedback();
+  try {
+    excelFeedback = await action();
+  } catch (error) {
+    const key = error.status === 401 || error.status === 403 ? "excel_session"
+      : error.status === 413 ? "excel_size"
+      : Object.hasOwn(words, error.message) ? error.message : "error";
+    excelFeedback = {key, row: error.row, error: true};
+  } finally {
+    excelBusy = false;
+    renderExcelFeedback();
+  }
+}
+
 function bindFilters(orders) {
   const form = document.querySelector("#order-filters");
   for (const [name, value] of Object.entries(filters)) form.elements[name].value = value;
@@ -455,9 +561,7 @@ function populateEdit(row, setClientMode) {
 
 function formMarkup() {
   const {catalog, today, user} = state;
-  const productOptions = key => catalog[key].map(value => [
-    value, Number(language.value) === 2 ? catalog.zh?.[key]?.[value] || value : value,
-  ]);
+  const productOptions = key => catalog[key].map(value => [value, productLabel(key, value)]);
   return `<section id="new-order"><h2 tabindex="-1">${editingOrder ? t("editing") + " · " + esc(editingOrder.number) : t("create")}</h2><form id="order"${demo ? " novalidate" : ""}>
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
     <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
@@ -467,7 +571,7 @@ function formMarkup() {
     <div id="company-lookup">${field("search","search",'autocomplete="off" aria-controls="company-matches"')}
     <ul id="company-matches" aria-label="${t("company_matches")}" hidden></ul></div>
     ${select("company", [])}${field("inn","text","readonly")}${field("project","text",'required list="client-projects"')}${select("contract_project", [])}<datalist id="client-projects"></datalist><small id="lookup-feedback" role="status"></small></fieldset>
-    <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="9" pattern="[0-9]{9}"')}${field("project")}<small>${t("save_client")}</small></fieldset>
+    <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="14" pattern="(?:[0-9]{9}|[0-9]{14})"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
     <div class="grid">${select("grade",productOptions("grade"))}${select("additive",productOptions("additive"),"")}
@@ -685,14 +789,19 @@ function bindForm() {
   };
   return setClientMode;
 }
+function updateLanguageAttributes() {
+  document.documentElement.lang = locales[Number(language.value)];
+  language.setAttribute("aria-label", t("interface_language"));
+}
+
 language.onchange = () => {
   localStorage.setItem("language", language.value);
-  document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
+  updateLanguageAttributes();
   if (authNotice) showAuthNotice(authNotice);
   if (state && !authBusy) render(true);
   else if (!state) renderLogin();
 };
-document.documentElement.lang = ["ru", "uz", "zh"][Number(language.value)];
+updateLanguageAttributes();
 function initializeTelegram(webApp) {
   if (!webApp) return;
   webApp.ready();

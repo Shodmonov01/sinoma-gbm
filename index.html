@@ -114,6 +114,9 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr
 #company-matches small{color:var(--muted);font-weight:500;flex-shrink:0}
 .order-card details{margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
 .order-card .order-actions{margin-top:10px}
+#clients-panel .form-actions button{flex:1 1 150px}
+#clients-panel .hint{margin:8px 0}
+#clients-feedback.error{color:#8b382b}
 @media(max-width:520px){.order-card .order-actions button{flex:1}}
 .login-panel{max-width:440px;margin:clamp(18px,9vh,90px) auto;padding:clamp(20px,6vw,36px);border-top:5px solid #77ab4c}.login-panel h1{margin-bottom:25px}.login-panel .grid{grid-template-columns:1fr}
 .login-panel #switch-mode,.login-panel #telegram-login{width:100%;margin-top:12px}
@@ -171,7 +174,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr
   }
 }
 </style>
-<header><div class="brand"><span class="brand-mark" aria-hidden="true">S</span><strong>SINOMA GBM</strong></div><select id="language" aria-label="Language"><option value="0">Русский</option><option value="1">O‘zbekcha</option><option value="2">中文</option></select></header>
+<header><div class="brand"><span class="brand-mark" aria-hidden="true">S</span><strong>SINOMA GBM</strong></div><select id="language" aria-label="Language"><option value="0" lang="ru">Русский</option><option value="1" lang="uz-Cyrl-UZ">Ўзбекча</option><option value="2" lang="zh">中文</option></select></header>
 <main><p id="notice" role="status"></p><div id="app"></div></main>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script type="module" src="/main.js"></script>

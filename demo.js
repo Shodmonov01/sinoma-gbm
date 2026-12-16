@@ -1,4 +1,5 @@
 const ordersKey = "sinoma-demo-orders-v1";
+const clientsKey = "sinoma-demo-clients-v1";
 const roleKey = "sinoma-demo-role";
 const profiles = {
   manager1: {name: "Менеджер 1", role: "manager", plant: null},
@@ -34,24 +35,51 @@ function buildState(user, orders, catalog) {
   const days = Object.fromEntries(Array.from({length: 5}, (_, i) => [dateAfter(i + 1), 0]));
   const tomorrowDate = dateAfter(1);
   const tomorrow = {};
-  const companies = new Map((catalog.companies || []).map(company =>
-    [company.inn, {...company, projects: [...company.projects]}]));
+  const companies = demoCompanies(orders, catalog);
   for (const row of orders) {
     if (row.status === "accepted" && Object.hasOwn(days, row.delivery)) days[row.delivery]++;
     if (row.delivery === tomorrowDate) {
       const key = row.plant + ":" + row.status;
       tomorrow[key] = (tomorrow[key] || 0) + row.volume;
     }
-    const {inn, company, project} = row.data;
-    if (!inn || !company) continue;
-    if (!companies.has(inn)) companies.set(inn, {inn, name: company, projects: []});
-    const projects = companies.get(inn).projects;
-    if (project && !projects.includes(project)) projects.push(project);
   }
   return {
     user, orders: [...orders].sort((a, b) => b.delivery.localeCompare(a.delivery) || b.number.localeCompare(a.number)),
     dashboard: {days, tomorrow}, today: dateAfter(0), catalog: {...catalog, companies: [...companies.values()]},
   };
+}
+
+function demoCompanies(orders, catalog) {
+  const companies = new Map();
+  function add({inn, name, projects}) {
+    if (!inn || !name) return;
+    const existing = companies.get(inn);
+    companies.set(inn, {inn, name, projects: [...new Set([...(existing?.projects || []), ...projects])]});
+  }
+  for (const row of orders) {
+    const {inn, company, project} = row.data;
+    add({inn, name: company, projects: project ? [project] : []});
+  }
+  for (const company of catalog.companies || []) add(company);
+  for (const company of JSON.parse(localStorage.getItem(clientsKey) || "[]")) add(company);
+  return companies;
+}
+
+function importDemoClients(rows) {
+  const stored = new Map(JSON.parse(localStorage.getItem(clientsKey) || "[]").map(company => [company.inn, company]));
+  const incoming = new Map();
+  for (const {inn, name, project} of rows) {
+    if (!incoming.has(inn)) incoming.set(inn, {name, projects: new Set()});
+    if (project) incoming.get(inn).projects.add(project);
+  }
+  let projectCount = 0;
+  for (const [inn, company] of incoming) {
+    projectCount += company.projects.size;
+    const projects = new Set([...(stored.get(inn)?.projects || []), ...company.projects]);
+    stored.set(inn, {inn, name: company.name, projects: [...projects]});
+  }
+  localStorage.setItem(clientsKey, JSON.stringify([...stored.values()]));
+  return {companies: incoming.size, projects: projectCount};
 }
 
 export async function demoApi(path, data) {
@@ -70,6 +98,11 @@ export async function demoApi(path, data) {
   const user = profiles[role];
   const orders = JSON.parse(localStorage.getItem(ordersKey) || "[]");
   if (path === "state") return buildState(user, orders, await products());
+  if (path === "clients") {
+    if (user.role !== "lead") throw error("access", 403);
+    if (data) return importDemoClients(data.rows);
+    return {companies: [...demoCompanies(orders, await products()).values()]};
+  }
   const current = orders.find(row => row.number === data.number);
   if (path === "status" && user.role === "plant") {
     if (!["accepted", "rejected"].includes(data.status)) throw error("status");
