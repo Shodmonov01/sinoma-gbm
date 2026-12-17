@@ -31,11 +31,10 @@ export function coordinates(lat, lon) {
   return point;
 }
 
-export function yandexMapUrls([lat, lon], {marked = true, zoom = 16} = {}) {
+export function yandexMapUrls([lat, lon]) {
   const position = `${lon},${lat}`;
   const map = new URL("https://yandex.uz/maps/");
-  map.search = new URLSearchParams({ll: position, z: zoom});
-  if (marked) map.searchParams.set("pt", `${position},pm2rdm`);
+  map.search = new URLSearchParams({ll: position, z: "16", pt: `${position},pm2rdm`});
   const widget = new URL("https://yandex.uz/map-widget/v1/");
   widget.search = map.search;
   const route = new URL("https://yandex.uz/maps/");
@@ -49,6 +48,27 @@ export function yandexFrame(src, title) {
   frame.referrerPolicy = "no-referrer";
   frame.src = src;
   return frame;
+}
+
+async function searchAddresses(query, signal) {
+  const url = new URL("https://photon.komoot.io/api/");
+  url.search = new URLSearchParams({q: query, countrycode: "UZ", limit: "6"});
+  const response = await fetch(url, {signal, credentials: "omit", referrerPolicy: "no-referrer"});
+  if (!response.ok) throw new Error("address");
+  const {features} = await response.json();
+  const matches = new Map();
+  for (const {geometry, properties} of features) {
+    if (geometry?.type !== "Point" || !properties) continue;
+    const [lon, lat] = geometry.coordinates;
+    const point = coordinates(lat, lon);
+    const {name, street, housenumber, locality, district, city, county, state} = properties;
+    const streetAddress = street && [street, housenumber].filter(Boolean).join(" ");
+    const title = name === street || name === housenumber ? streetAddress || name : name || streetAddress;
+    const context = [...new Set([streetAddress, locality, district, city || county, state].filter(value => value && value !== title))].join(", ");
+    const label = [title, context].filter(Boolean).join(", ");
+    if (point && label && !matches.has(label)) matches.set(label, {title: title || context, context: title ? context : "", label, point});
+  }
+  return [...matches.values()];
 }
 
 function deviceLocation() {
@@ -85,15 +105,19 @@ export function bindLocation(form, t) {
   const lat = form.elements.lat;
   const lon = form.elements.lon;
   const legacy = form.elements.map_url;
+  const address = form.elements.address;
   const summary = form.querySelector(".location-summary");
   const message = dialog.querySelector(".location-message");
-  const preview = dialog.querySelector(".location-preview");
   const mapContainer = dialog.querySelector(".location-map");
-  const mapMode = dialog.querySelector("[data-location-mode]");
+  const query = dialog.querySelector("#location-query");
+  const search = dialog.querySelector("[data-location-search]");
+  const searchStatus = dialog.querySelector(".location-search-status");
+  const results = dialog.querySelector("#location-results");
   const center = dialog.querySelector("[data-location-center]");
   const confirm = dialog.querySelector("[data-location-confirm]");
   const locate = dialog.querySelector("[data-location-device]");
-  let map, marker, pending, manual, recenter, operation = 0;
+  const addressCache = new Map();
+  let map, marker, pending, selectedAddress, request, operation = 0, pointChanges = 0;
 
   function refresh() {
     const attached = coordinates(lat.value, lon.value) || legacy.value;
@@ -103,6 +127,7 @@ export function bindLocation(form, t) {
   }
 
   function selectPoint(point) {
+    pointChanges++;
     pending = point;
     confirm.disabled = false;
     message.textContent = t("location_selected");
@@ -110,77 +135,138 @@ export function bindLocation(form, t) {
     else if (map) marker = window.L.circleMarker(point, {radius: 8, weight: 3, color: "#fff", fillColor: "#156252", fillOpacity: 1, interactive: false}).addTo(map);
   }
 
-  function showYandex() {
-    manual = false;
-    mapContainer.hidden = center.hidden = true;
-    mapMode.textContent = t("location_manual");
-    preview.hidden = false;
-    const {widget: url} = pending ? yandexMapUrls(pending) : yandexMapUrls(tashkent, {marked: false, zoom: 12});
-    if (preview.firstElementChild?.src !== url) {
-      preview.replaceChildren(yandexFrame(url, t("yandex_map")));
-    }
-    message.textContent = t(pending ? "location_selected" : "location_preview_hint");
+  function clearResults() {
+    results.hidden = true;
+    results.replaceChildren();
+    searchStatus.textContent = "";
   }
 
-  async function showManual() {
-    const attempt = operation;
-    manual = true;
-    preview.hidden = true;
-    mapContainer.hidden = center.hidden = false;
+  function cancelSearch() {
+    request?.abort();
+    request = undefined;
+    search.disabled = false;
+    clearResults();
+  }
+
+  function showResults(matches) {
+    searchStatus.textContent = matches.length ? "" : t("location_search_empty");
+    for (const {title, context, label, point} of matches) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "product-option location-result";
+      const name = document.createElement("span");
+      name.textContent = title;
+      button.append(name);
+      if (context) {
+        const details = document.createElement("span");
+        details.className = "hint";
+        details.textContent = context;
+        button.append(details);
+      }
+      button.onclick = () => {
+        selectedAddress = query.value = label;
+        clearResults();
+        map?.setView(point, 17);
+        selectPoint(point);
+        confirm.focus({preventScroll: true});
+      };
+      item.append(button);
+      results.append(item);
+    }
+    results.hidden = !matches.length;
+  }
+
+  search.onclick = async () => {
+    if (request) return;
+    clearResults();
+    const value = query.value.trim().replace(/\s+/g, " ");
+    if (value.length < 3) {
+      searchStatus.textContent = t("location_search_short");
+      query.focus();
+      return;
+    }
+    const cacheKey = value.toLowerCase();
+    if (addressCache.has(cacheKey)) {
+      showResults(addressCache.get(cacheKey));
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    request = controller;
+    search.disabled = true;
+    searchStatus.textContent = t("location_loading");
+    try {
+      const matches = await searchAddresses(value, controller.signal);
+      if (request !== controller || !dialog.open) return;
+      addressCache.set(cacheKey, matches);
+      showResults(matches);
+    } catch {
+      if (request === controller && dialog.open) searchStatus.textContent = t("location_search_error");
+    } finally {
+      clearTimeout(timeout);
+      if (request === controller) {
+        request = undefined;
+        search.disabled = false;
+      }
+    }
+  };
+  query.oninput = cancelSearch;
+  query.onkeydown = event => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      search.click();
+    } else if (event.key === "ArrowDown" && !results.hidden) {
+      event.preventDefault();
+      results.querySelector("button")?.focus();
+    }
+  };
+
+  open.onclick = async () => {
+    const attempt = ++operation;
+    pending = coordinates(lat.value, lon.value);
+    selectedAddress = "";
+    query.value = address.value;
+    cancelSearch();
+    confirm.disabled = !pending;
+    locate.disabled = false;
     center.disabled = true;
-    mapMode.textContent = t("yandex_map");
     message.textContent = t("location_loading");
+    dialog.showModal();
     try {
       const L = await loadMap();
-      if (!dialog.open || attempt !== operation || !manual) return;
-      if (!map) {
-        map = L.map(mapContainer, {maxZoom: 19});
-        map.attributionControl.setPrefix('<a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>');
-        map.setView(pending || tashkent, pending ? 16 : 12);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
-        }).addTo(map).on("tileerror", () => {
-          if (manual && !pending) message.textContent = t("location_map_error");
-        });
-        map.on("click", ({latlng}) => selectPoint([latlng.lat, latlng.wrap().lng]));
-      }
-      map.invalidateSize();
-      if (recenter && pending) {
-        map.setView(pending, 17);
-        recenter = false;
-      }
+      if (!dialog.open || attempt !== operation) return;
+      map = L.map(mapContainer, {maxZoom: 19});
+      map.attributionControl.setPrefix('<a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>');
+      map.setView(pending || tashkent, pending ? 17 : 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      }).addTo(map).on("tileerror", () => {
+        if (!pending) message.textContent = t("location_map_error");
+      });
+      map.on("click", ({latlng}) => selectPoint([latlng.lat, latlng.wrap().lng]));
       center.disabled = false;
       if (pending) selectPoint(pending);
       else message.textContent = t("location_hint");
     } catch {
-      if (dialog.open && attempt === operation && manual) message.textContent = t("location_map_error");
+      if (dialog.open && attempt === operation && !pending) message.textContent = t("location_map_error");
     }
-  }
-
-  open.onclick = () => {
-    operation++;
-    pending = coordinates(lat.value, lon.value);
-    recenter = false;
-    confirm.disabled = !pending;
-    locate.disabled = false;
-    dialog.showModal();
-    showYandex();
   };
-  mapMode.onclick = () => manual ? showYandex() : showManual();
 
   locate.onclick = async () => {
     const attempt = operation;
+    const before = pointChanges;
     locate.disabled = true;
     message.textContent = t("location_loading");
     try {
       const point = await deviceLocation();
-      if (!dialog.open || operation !== attempt) return;
+      if (!dialog.open || operation !== attempt || pointChanges !== before) return;
+      selectedAddress = "";
       selectPoint(point);
-      if (manual && map) map.setView(point, 17);
-      else recenter = true;
-      if (!manual) showYandex();
+      map?.setView(point, 17);
     } catch {
-      if (dialog.open && operation === attempt) message.textContent = t("location_device_error");
+      if (dialog.open && operation === attempt && pointChanges === before) message.textContent = t("location_device_error");
     } finally {
       if (operation === attempt) locate.disabled = false;
     }
@@ -196,6 +282,7 @@ export function bindLocation(form, t) {
     lat.value = pending[0].toFixed(6);
     lon.value = pending[1].toFixed(6);
     legacy.value = "";
+    if (selectedAddress) address.value = selectedAddress;
     refresh();
     dialog.close();
   };
@@ -207,9 +294,9 @@ export function bindLocation(form, t) {
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     operation++;
+    cancelSearch();
     map?.remove();
     map = marker = undefined;
-    preview.replaceChildren();
   });
   return refresh;
 }
