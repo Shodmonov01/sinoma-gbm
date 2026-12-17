@@ -1,6 +1,6 @@
 import {demoApi} from "./demo.js";
 import {downloadClients, readClients} from "./clients-excel.js";
-import {bindLocation, coordinates, yandexMapUrls} from "./location.js";
+import {bindLocation, coordinates, yandexFrame, yandexMapUrls} from "./location.js";
 
 const words = {
   interface_language: ["Язык интерфейса", "Интерфейс тили", "界面语言"],
@@ -54,9 +54,11 @@ const words = {
   location_optional: ["Можно указать точное место разгрузки.", "Юк тушириш жойини аниқ кўрсатиш мумкин.", "可标记准确的卸货地点。"],
   location_attached: ["Точка доставки добавлена", "Етказиб бериш нуқтаси қўшилди", "已添加配送位置"],
   location_device: ["Моё местоположение", "Жойлашувим", "我的位置"],
+  location_manual: ["Поставить метку вручную", "Белгини қўлда қўйиш", "手动标记"],
   location_center: ["Выбрать центр карты", "Харита марказини танлаш", "选择地图中心"],
   location_confirm: ["Сохранить точку", "Нуқтани сақлаш", "保存位置"],
   location_loading: ["Подождите…", "Кутинг…", "请稍候…"],
+  location_preview_hint: ["Используйте своё местоположение или поставьте метку вручную.", "Жойлашувингиздан фойдаланинг ёки белгини қўлда қўйинг.", "请使用当前位置或手动标记。"],
   location_hint: ["Нажмите на место разгрузки или переместите карту и выберите её центр.", "Юк тушириш жойини босинг ёки харитани суриб, марказини танланг.", "点击卸货地点，或移动地图后选择地图中心。"],
   location_selected: ["Точка выбрана. Сохраните её, чтобы добавить в заявку.", "Нуқта танланди. Буюртмага қўшиш учун сақланг.", "已选定位置。保存后将添加到订单。"],
   location_map_error: ["Карта не загрузилась. Попробуйте «Моё местоположение» или откройте карту снова.", "Харита юкланмади. «Жойлашувим»ни босинг ёки харитани қайта очинг.", "地图加载失败。请尝试“我的位置”或重新打开地图。"],
@@ -493,11 +495,7 @@ function render(preserve = false) {
     button.onclick = () => {
       const preview = document.getElementById(button.getAttribute("aria-controls"));
       if (!preview.firstElementChild) {
-        const frame = document.createElement("iframe");
-        frame.title = t("yandex_map");
-        frame.referrerPolicy = "no-referrer";
-        frame.src = button.dataset.mapWidget;
-        preview.append(frame);
+        preview.append(yandexFrame(button.dataset.mapWidget, t("yandex_map")));
       }
       preview.hidden = !preview.hidden;
       button.setAttribute("aria-expanded", String(!preview.hidden));
@@ -875,10 +873,12 @@ function formMarkup() {
       <dialog class="location-dialog" aria-labelledby="location-title">
         <h2 id="location-title">${t("location")}</h2>
         <p class="hint location-message" role="status"></p>
-        <div class="location-map" aria-label="${t("location")}" role="region"></div>
+        <div class="location-preview" hidden></div>
+        <div class="location-map" aria-label="${t("location")}" role="region" hidden></div>
         <div class="location-actions">
           <button type="button" class="secondary" data-location-device>${t("location_device")}</button>
-          <button type="button" class="secondary" data-location-center disabled>${t("location_center")}</button>
+          <button type="button" class="secondary" data-location-mode>${t("location_manual")}</button>
+          <button type="button" class="secondary" data-location-center hidden>${t("location_center")}</button>
         </div>
         <div class="location-actions location-footer">
           <button type="button" class="secondary" data-location-close>${t("cancel")}</button>
