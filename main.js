@@ -48,19 +48,23 @@ const words = {
   distance_km: ["Расстояние от завода, км", "Заводдан масофа, км", "距工厂距离，公里"],
   map_url: ["Ссылка на карту", "Харита ҳаволаси", "地图链接"],
   location: ["Точка доставки", "Етказиб бериш нуқтаси", "配送位置"],
-  location_choose: ["Выбрать на карте", "Харитадан танлаш", "在地图上选择"],
+  location_choose: ["Найти адрес или выбрать на карте", "Манзилни қидириш ёки харитадан танлаш", "搜索地址或在地图上选择"],
   location_change: ["Изменить точку", "Нуқтани ўзгартириш", "更改位置"],
   location_remove: ["Убрать точку", "Нуқтани олиб ташлаш", "移除位置"],
   location_optional: ["Можно указать точное место разгрузки.", "Юк тушириш жойини аниқ кўрсатиш мумкин.", "可标记准确的卸货地点。"],
   location_attached: ["Точка доставки добавлена", "Етказиб бериш нуқтаси қўшилди", "已添加配送位置"],
   location_device: ["Моё местоположение", "Жойлашувим", "我的位置"],
-  location_manual: ["Поставить метку вручную", "Белгини қўлда қўйиш", "手动标记"],
+  location_search: ["Найти", "Қидириш", "搜索"],
+  location_search_input: ["Введите или вставьте адрес", "Манзилни киритинг ёки жойланг", "输入或粘贴地址"],
+  location_search_short: ["Введите хотя бы три символа.", "Камида учта белги киритинг.", "请输入至少三个字符。"],
+  location_search_empty: ["Адрес не найден. Уточните город или улицу либо поставьте метку на карте.", "Манзил топилмади. Шаҳар ёки кўчани аниқланг ёки харитага белги қўйинг.", "未找到地址。请补充城市或街道，也可直接在地图上标记。"],
+  location_search_error: ["Поиск адреса недоступен. Попробуйте ещё раз или поставьте метку на карте.", "Манзил қидируви ишламаяпти. Қайта уриниб кўринг ёки харитага белги қўйинг.", "地址搜索暂不可用。请重试或直接在地图上标记。"],
+  location_search_results: ["Найденные адреса", "Топилган манзиллар", "地址搜索结果"],
   location_center: ["Выбрать центр карты", "Харита марказини танлаш", "选择地图中心"],
   location_confirm: ["Сохранить точку", "Нуқтани сақлаш", "保存位置"],
   location_loading: ["Подождите…", "Кутинг…", "请稍候…"],
-  location_preview_hint: ["Используйте своё местоположение или поставьте метку вручную.", "Жойлашувингиздан фойдаланинг ёки белгини қўлда қўйинг.", "请使用当前位置或手动标记。"],
-  location_hint: ["Нажмите на место разгрузки или переместите карту и выберите её центр.", "Юк тушириш жойини босинг ёки харитани суриб, марказини танланг.", "点击卸货地点，或移动地图后选择地图中心。"],
-  location_selected: ["Точка выбрана. Сохраните её, чтобы добавить в заявку.", "Нуқта танланди. Буюртмага қўшиш учун сақланг.", "已选定位置。保存后将添加到订单。"],
+  location_hint: ["Выберите адрес из результатов или нажмите на место разгрузки на карте.", "Натижалардан манзилни танланг ёки харитадаги юк тушириш жойини босинг.", "从搜索结果中选择地址，或点击地图上的卸货点。"],
+  location_selected: ["Точка выбрана. При необходимости уточните въезд на карте и сохраните.", "Нуқта танланди. Керак бўлса, харитада кириш жойини аниқлаб, сақланг.", "已选定位置。可在地图上微调入口，然后保存。"],
   location_map_error: ["Карта не загрузилась. Попробуйте «Моё местоположение» или откройте карту снова.", "Харита юкланмади. «Жойлашувим»ни босинг ёки харитани қайта очинг.", "地图加载失败。请尝试“我的位置”或重新打开地图。"],
   location_device_error: ["Не удалось получить местоположение. Проверьте разрешения или выберите точку на карте.", "Жойлашувни аниқлаб бўлмади. Рухсатларни текширинг ёки харитадан нуқтани танланг.", "无法获取位置。请检查权限或在地图上选择位置。"],
   telegram: ["Текст для Telegram", "Telegram учун матн", "Telegram 消息"],
@@ -871,14 +875,22 @@ function formMarkup() {
         <button type="button" class="secondary" data-location-remove hidden>${t("location_remove")}</button></div>
       <input type="hidden" name="lat"><input type="hidden" name="lon"><input type="hidden" name="map_url">
       <dialog class="location-dialog" aria-labelledby="location-title">
-        <h2 id="location-title">${t("location")}</h2>
+        <h2 id="location-title" tabindex="-1" autofocus>${t("location")}</h2>
+        <div class="location-search">
+          <label for="location-query">${t("address")}</label>
+          <div class="location-search-controls">
+            <input type="search" id="location-query" maxlength="240" autocomplete="off" enterkeyhint="search"
+              placeholder="${t("location_search_input")}" aria-controls="location-results">
+            <button type="button" class="secondary" data-location-search>${t("location_search")}</button>
+          </div>
+          <p class="hint location-search-status" role="status"></p>
+          <ul id="location-results" class="location-results" aria-label="${t("location_search_results")}" hidden></ul>
+        </div>
         <p class="hint location-message" role="status"></p>
-        <div class="location-preview" hidden></div>
-        <div class="location-map" aria-label="${t("location")}" role="region" hidden></div>
+        <div class="location-map" aria-label="${t("location")}" role="region"></div>
         <div class="location-actions">
           <button type="button" class="secondary" data-location-device>${t("location_device")}</button>
-          <button type="button" class="secondary" data-location-mode>${t("location_manual")}</button>
-          <button type="button" class="secondary" data-location-center hidden>${t("location_center")}</button>
+          <button type="button" class="secondary" data-location-center disabled>${t("location_center")}</button>
         </div>
         <div class="location-actions location-footer">
           <button type="button" class="secondary" data-location-close>${t("cancel")}</button>
