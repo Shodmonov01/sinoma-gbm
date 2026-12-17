@@ -30,6 +30,17 @@ export function coordinates(lat, lon) {
   return point;
 }
 
+export function yandexMapUrls([lat, lon]) {
+  const position = `${lon},${lat}`;
+  const map = new URL("https://yandex.uz/maps/");
+  map.search = new URLSearchParams({ll: position, z: "16", pt: `${position},pm2rdm`});
+  const widget = new URL("https://yandex.uz/map-widget/v1/");
+  widget.search = map.search;
+  const route = new URL("https://yandex.uz/maps/");
+  route.searchParams.set("rtext", `~${lat},${lon}`);
+  return {map: map.href, widget: widget.href, route: route.href};
+}
+
 function deviceLocation() {
   return new Promise((resolve, reject) => {
     const manager = window.Telegram?.WebApp?.initData && window.Telegram.WebApp.LocationManager;

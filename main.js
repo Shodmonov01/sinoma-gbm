@@ -1,6 +1,6 @@
 import {demoApi} from "./demo.js";
 import {downloadClients, readClients} from "./clients-excel.js";
-import {bindLocation, coordinates} from "./location.js";
+import {bindLocation, coordinates, yandexMapUrls} from "./location.js";
 
 const words = {
   interface_language: ["Язык интерфейса", "Интерфейс тили", "界面语言"],
@@ -86,6 +86,11 @@ const words = {
   invalid_login: ["Не удалось войти. Проверьте код или пароль.", "Кириб бўлмади. Код ёки паролни текширинг.", "登录失败，请检查邀请码或密码。"],
   status_changed: ["Статус уже изменён. Список обновлён.", "Ҳолат аллақачон ўзгарган. Рўйхат янгиланди.", "状态已更新，列表已刷新。"],
   map: ["Открыть на карте", "Харитада очиш", "在地图中打开"],
+  yandex_map: ["Яндекс Карты", "Яндекс Хариталари", "Yandex 地图"],
+  show_map: ["Показать на карте", "Харитада кўрсатиш", "在地图上查看"],
+  hide_map: ["Скрыть карту", "Харитани яшириш", "隐藏地图"],
+  open_yandex_map: ["Открыть в Яндекс Картах", "Яндекс Хариталарида очиш", "在 Yandex 地图中打开"],
+  build_route: ["Построить маршрут", "Йўналишни тузиш", "规划路线"],
   copy_telegram: ["Скопировать для Telegram", "Telegram учун нусхалаш", "复制到 Telegram"],
   pending: ["В обработке", "Кўриб чиқилмоқда", "处理中"], accepted: ["Принято", "Қабул қилинди", "已接受"],
   rejected: ["Отказано", "Рад этилди", "已拒绝"], accept: ["Принять", "Қабул қилиш", "接受"],
@@ -169,7 +174,7 @@ function orderFieldLabel(key, value, data) {
 
 function mapUrl(data) {
   const point = coordinates(data.lat, data.lon);
-  if (point) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(point.join(","));
+  if (point) return yandexMapUrls(point).map;
   if (data.map_url) {
     try {
       const url = new URL(data.map_url);
@@ -179,6 +184,24 @@ function mapUrl(data) {
     }
   }
   return "";
+}
+
+function orderMapMarkup({data, number}) {
+  const point = coordinates(data.lat, data.lon);
+  if (!point) {
+    const link = mapUrl(data);
+    return link ? `<p><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : "";
+  }
+  const urls = yandexMapUrls(point);
+  const previewId = `order-map-${number}`;
+  return `<div class="order-map">
+    <div class="order-map-actions">
+      <button type="button" class="secondary" data-map-widget="${esc(urls.widget)}" aria-controls="${esc(previewId)}" aria-expanded="false">${t("show_map")}</button>
+      <a href="${esc(urls.map)}" target="_blank" rel="noopener noreferrer">${t("open_yandex_map")}</a>
+      <a href="${esc(urls.route)}" target="_blank" rel="noopener noreferrer">${t("build_route")}</a>
+    </div>
+    <div id="${esc(previewId)}" class="order-map-preview" hidden></div>
+  </div>`;
 }
 
 function telegramText(row) {
@@ -373,7 +396,7 @@ function render(preserve = false) {
     <div class="order-list">
     ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || row.number)}</span><span class="order-meta">${esc([row.data.project, row.data.company && row.number].filter(Boolean).join(" · "))}</span></span><span class="order-delivery"><strong>${esc(row.volume.toLocaleString(locale))} m³</strong><span class="order-meta">${esc(row.delivery || "—")} · ${t("plant")} №${esc(row.plant)}</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span><i class="chevron" aria-hidden="true"></i></summary>
       <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(orderFieldLabel(k, v, row.data))}</dd></div>`).join("")}</dl>
-      ${mapUrl(row.data) ? `<p><a href="${esc(mapUrl(row.data))}" target="_blank" rel="noopener noreferrer">${t("map")}</a></p>` : ""}
+      ${orderMapMarkup(row)}
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
       </details>
@@ -464,6 +487,21 @@ function render(preserve = false) {
         textarea.select();
         button.textContent = t("copy_manual");
       }
+    };
+  }
+  for (const button of app.querySelectorAll("[data-map-widget]")) {
+    button.onclick = () => {
+      const preview = document.getElementById(button.getAttribute("aria-controls"));
+      if (!preview.firstElementChild) {
+        const frame = document.createElement("iframe");
+        frame.title = t("yandex_map");
+        frame.referrerPolicy = "no-referrer";
+        frame.src = button.dataset.mapWidget;
+        preview.append(frame);
+      }
+      preview.hidden = !preview.hidden;
+      button.setAttribute("aria-expanded", String(!preview.hidden));
+      button.textContent = t(preview.hidden ? "show_map" : "hide_map");
     };
   }
   if (user.role === "manager") {
