@@ -269,8 +269,13 @@ html.telegram-fullscreen .location-dialog {
 .login-panel h1 { font-size: clamp(26px, 6vw, 34px); margin-bottom: 16px; }
 .login-panel .grid { grid-template-columns: 1fr; }
 .login-panel .hint { margin: 0 0 12px; }
-.login-panel #switch-mode,.login-panel #telegram-login { width: 100%; margin-top: 10px; }
-.login-panel #telegram-login { margin: 0 0 14px; }
+.staff-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 16px; border-bottom: 1px solid var(--line); }
+.staff-row>div:first-child { flex: 1 1 190px; overflow-wrap: anywhere; }
+.staff-row [role=status] { flex-basis: 100%; }
+.staff-row input { margin-top: 6px; }
+.bot-link { display: block; margin-bottom: 18px; }
+.login-panel button.secondary { width: 100%; margin-top: 10px; }
+
 .loading { color: var(--muted); padding: 20px 0; }
 
 @media(max-width: 960px) {
@@ -280,7 +285,8 @@ html.telegram-fullscreen .location-dialog {
 @media(max-width: 760px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .workspace-sidebar { position: static; flex-direction: column-reverse; gap: 8px; min-height: auto; padding: 8px; }
-  .workspace-nav { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .workspace-nav { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .workspace-nav .nav-item { overflow-wrap: anywhere; }
   .workspace-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; border: 0; padding: 1px 2px; }
   .toolbar button { flex: initial; }
   .nav-item { text-align: center; min-height: 40px; padding: 5px 8px; }

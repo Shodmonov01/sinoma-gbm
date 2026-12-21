@@ -79,18 +79,39 @@ const words = {
   demo_access: ["Вход в демо", "Демога кириш", "演示登录"],
   open_demo: ["Открыть демо", "Демони очиш", "打开演示"],
   demo_help: ["Тестовые пароли: manager1, dispatcher или owner.", "Синов пароллари: manager1, dispatcher ёки owner.", "演示密码：manager1、dispatcher 或 owner。"],
-  telegram_login: ["Менеджеры и руководители входят через Telegram. Диспетчерская может войти здесь по приглашению.", "Менежерлар ва раҳбарлар Telegram орқали киради. Диспетчер бу ерда таклиф коди орқали кириши мумкин.", "经理和主管通过 Telegram 登录。调度员可使用邀请码登录。"],
-  telegram_continue: ["Войти через Telegram", "Telegram орқали кириш", "通过 Telegram 登录"],
-  invite_invalid: ["Код приглашения неверный или уже использован.", "Таклиф коди нотўғри ёки ишлатилган.", "邀请码无效或已使用。"],
-  invite_required: ["Первый вход требует кода приглашения.", "Биринчи кириш учун таклиф коди керак.", "首次登录需要邀请码。"],
-  telegram_required: ["Для этого приглашения откройте приложение через @sinoma_bot.", "Таклифдан фойдаланиш учун иловани @sinoma_bot орқали очинг.", "请通过 @sinoma_bot 打开应用以使用此邀请码。"],
+  telegram_login: ["Для первого входа откройте приложение в Telegram. С компьютера могут войти активированные диспетчеры.", "Биринчи кириш учун иловани Telegram орқали очинг. Фаоллаштирилган диспетчерлар компьютердан кириши мумкин.", "首次登录请在 Telegram 中打开应用。已激活的调度员可在电脑上登录。"],
+  telegram_continue: ["Открыть @sinoma_bot", "@sinoma_bot ни очиш", "打开 @sinoma_bot"],
+  telegram_signin: ["Вход администратора через Telegram", "Администраторнинг Telegram орқали кириши", "管理员通过 Telegram 登录"],
+  invite_invalid: ["Проверьте логин и код. Если код истёк или использован, запросите новый.", "Логин ва кодни текширинг. Код эскирган ёки ишлатилган бўлса, янгисини сўранг.", "请核对登录名和邀请码。如果已过期或已使用，请申请新码。"],
+  invite_required: ["Введите логин и личный код от администратора. Придумайте пароль для приложения.", "Логин ва администратор берган шахсий кодни киритинг. Илова учун парол ўйлаб топинг.", "输入管理员提供的登录名和个人邀请码，为此应用设置密码。"],
+  telegram_required: ["Откройте приложение через @sinoma_bot.", "Иловани @sinoma_bot орқали очинг.", "请通过 @sinoma_bot 打开应用。"],
+  username: ["Логин", "Логин", "登录名"],
+  work_password: ["Пароль приложения", "Илова пароли", "应用密码"],
+  new_password: ["Новый пароль · от 10 символов", "Янги парол · камида 10 белги", "新密码 · 至少 10 个字符"],
+  repeat_password: ["Повторите пароль", "Паролни такрорланг", "确认密码"],
+  password_weak: ["Придумайте пароль от 10 символов, отличный от кода и логина.", "Код ва логиндан фарқли камида 10 белгили парол танланг.", "密码至少 10 个字符，且应与邀请码和登录名不同。"],
+  password_mismatch: ["Пароли не совпадают.", "Пароллар мос келмади.", "两次密码不一致。"],
+  login_limited: ["Слишком много попыток. Повторите через 5 минут.", "Уринишлар кўп. 5 дақиқадан кейин қайта киринг.", "尝试次数过多，请在 5 分钟后重试。"],
+  first_login: ["Первый вход", "Биринчи кириш", "首次登录"],
+  activate: ["Активировать и войти", "Фаоллаштириш ва кириш", "激活并登录"],
+  have_account: ["Уже есть пароль", "Паролим бор", "已有密码"],
+  order_locked: ["Заявка уже изменена. Вернитесь в журнал и обновите его.", "Буюртма ўзгарган. Журнални янгиланг.", "订单已更改，请刷新列表。"],
+  staff: ["Сотрудники", "Ходимлар", "员工"],
+  active: ["Активирован", "Фаол", "已激活"],
+  expired: ["Код истёк", "Код эскирган", "邀请码已过期"],
+  waiting: ["Ждёт активации", "Фаоллаштириш кутилмоқда", "待激活"],
+  reissue: ["Новый код", "Янги код", "新邀请码"],
+  reset_warning: ["Завершить все сеансы, сбросить пароль и привязку Telegram, заменить код сотрудника", "Барча сеансларни ёпиш, парол ва Telegram боғланишини бекор қилиш, ходим кодини алмаштириш", "结束全部会话、重置密码、解绑 Telegram 并重新生成此员工的邀请码"],
+  private_code: ["Код виден один раз. Передайте лично. Действует до", "Код бир марта кўринади. Шахсан беринг. Амал қилиш муддати", "邀请码仅显示一次，请私下交给本人。有效期至"],
+  viewer: ["Только просмотр", "Фақат кўриш", "仅查看"],
+  dispatcher: ["Диспетчер", "Диспетчер", "调度员"],
   telegram_expired: ["Проверка Telegram устарела. Закройте мини‑апп и откройте его заново через бота.", "Telegram текширувининг муддати тугади. Мини иловани ёпинг ва бот орқали қайта очинг.", "Telegram 验证已过期。请关闭小程序并通过机器人重新打开。"],
   telegram_invalid: ["Не удалось подтвердить аккаунт Telegram. Закройте мини‑апп и откройте его заново через бота.", "Telegram ҳисобини тасдиқлаб бўлмади. Мини иловани ёпинг ва бот орқали қайта очинг.", "无法验证 Telegram 账号。请关闭小程序并通过机器人重新打开。"],
   telegram_linked: ["У этого Telegram-аккаунта уже есть привязка. Войдите через Telegram без кода.", "Бу Telegram ҳисоби аллақачон боғланган. Telegram орқали таклиф кодисиз киринг.", "此 Telegram 账号已绑定。请直接通过 Telegram 登录。"],
   signed_out: ["Вы вышли из аккаунта.", "Ҳисобдан чиқдингиз.", "您已退出登录。"],
   invalid_field: ["Проверьте поле", "Майдонни текширинг", "请检查字段"],
-  invalid_login: ["Не удалось войти. Проверьте код или пароль.", "Кириб бўлмади. Код ёки паролни текширинг.", "登录失败，请检查邀请码或密码。"],
-  status_changed: ["Статус уже изменён. Список обновлён.", "Ҳолат аллақачон ўзгарган. Рўйхат янгиланди.", "状态已更新，列表已刷新。"],
+  invalid_login: ["Не удалось войти. Проверьте логин и пароль.", "Кириб бўлмади. Код ёки паролни текширинг.", "登录失败，请检查邀请码或密码。"],
+  status_changed: ["Заявка уже изменилась. Проверьте обновлённые данные.", "Буюртма ўзгарган. Янгиланган маълумотларни текширинг.", "订单已更改，请核对最新信息。"],
   map: ["Открыть на карте", "Харитада очиш", "在地图中打开"],
   yandex_map: ["Яндекс Карты", "Яндекс Хариталари", "Yandex 地图"],
   show_map: ["Показать на карте", "Харитада кўрсатиш", "在地图上查看"],
@@ -141,7 +162,7 @@ const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
 let demo = new URLSearchParams(location.search).get("demo") === "1";
 const demoLabel = document.querySelector(".demo-label");
-const demoPasswords = new Set(["manager1", "dispatcher", "owner"]);
+
 const manualLogoutKey = "sinoma-work-signed-out";
 demoLabel.hidden = !demo;
 const language = document.querySelector("#language");
@@ -242,9 +263,9 @@ function telegramText(row) {
   ].filter(Boolean).join("\n");
 }
 
-async function api(path, data) {
+async function api(path, data, verifyTelegram = false) {
   if (demo) return demoApi(path, data);
-  const response = await fetch("/api/" + path, data === undefined ? {} : {
+  const response = await fetch("/api/" + path, data === undefined ? (verifyTelegram && init() ? {headers: {"X-Telegram-Init": init()}} : {}) : {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
   });
   const result = await response.json().catch(() => ({}));
@@ -275,21 +296,28 @@ function setMode(demoMode) {
   demoLabel.hidden = !demo;
 }
 function fail(error, target = notice) {
+  if (error.status === 401 && state) {
+    setMode(demo);
+    renderLogin();
+    showAuthNotice("signed_out");
+    return;
+  }
+  if (error.message === "order_locked") { target.textContent = t("order_locked"); return; }
   const fieldName = error.status === 400 && words[error.message] ? t(error.message) : "";
   target.textContent = fieldName ? `${t("invalid_field")} «${fieldName}»` : t("error");
 }
 async function load(auto = false, preserve = false) {
   const request = ++stateRequest;
   try {
-    const result = await api("state");
+    const result = await api("state", undefined, auto);
     if (request !== stateRequest) return;
     state = result;
     if (authNotice) showAuthNotice();
     render(preserve);
   } catch (error) {
     if (request !== stateRequest) return;
-    if (error.status !== 401) return fail(error);
-    state = null;
+    if (error.status !== 401) { if (!state) renderLogin(); return fail(error); }
+    if (state) setMode(demo);
     if (!demo && auto && init() && localStorage.getItem(manualLogoutKey) !== "1") {
       try {
         await api("login", {init: init(), invite: ""});
@@ -299,20 +327,35 @@ async function load(auto = false, preserve = false) {
       } catch (error) {
         if (request !== stateRequest) return;
         needsInvite = error.message === "invite_required";
-        if (!needsInvite) showAuthNotice(words[error.message] ? error.message : "error");
+        if (!needsInvite && error.message !== "password_required") showAuthNotice(words[error.message] ? error.message : "error");
       }
     }
     renderLogin();
   }
 }
 function renderLogin() {
-  const codeName = demo ? "password" : "invite";
-  const help = demo ? "demo_help" : needsInvite ? "invite_required" : !init() ? "telegram_login" : "";
-  app.innerHTML = `<section class="login-panel"><h1>${t(demo ? "demo_access" : "work_access")}</h1>
+  const activation = !demo && needsInvite && !!init();
+  const help = demo ? "demo_help" : activation ? "invite_required" : !init() ? "telegram_login" : "";
+  const passwordAttrs = 'required maxlength="256" autocapitalize="none" spellcheck="false"';
+  const credentials = demo ? field("password", "password", 'required autocomplete="off"') :
+    field("username", "text", 'required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"') +
+    (activation ? field("invite", "text", 'required autocomplete="one-time-code" autocapitalize="none" spellcheck="false"') +
+      field("new_password", "password", passwordAttrs + ' minlength="10" autocomplete="new-password"') +
+      field("repeat_password", "password", passwordAttrs + ' autocomplete="new-password"')
+      : field("work_password", "password", passwordAttrs + ' autocomplete="current-password"'));
+  app.innerHTML = `<section class="login-panel"><h1>${t(demo ? "demo_access" : activation ? "first_login" : "work_access")}</h1>
     ${help ? `<p class="hint">${t(help)}</p>` : ""}
-    ${!demo && init() && !needsInvite ? `<button id="telegram-login" type="button">${t("telegram_continue")}</button>` : ""}
-    <form class="grid">${field(codeName, "password", 'required autocomplete="off" autocapitalize="none" spellcheck="false"')}<button>${t("login")}</button></form>
+    ${!demo && !init() ? `<a class="bot-link" href="https://t.me/sinoma_bot" target="_blank" rel="noopener">${t("telegram_continue")}</a>` : ""}
+    <form class="grid">${credentials}<button>${t(activation ? "activate" : "login")}</button></form>
+    ${!demo && init() ? `<button id="toggle-activation" type="button" class="secondary">${t(activation ? "have_account" : "first_login")}</button>
+      ${!activation ? `<button id="telegram-login" class="secondary" type="button">${t("telegram_signin")}</button>` : ""}` : ""}
     <button id="switch-mode" class="secondary" type="button">${t(demo ? "work_access" : "open_demo")}</button></section>`;
+  const toggle = document.querySelector("#toggle-activation");
+  if (toggle) toggle.onclick = () => {
+    needsInvite = !needsInvite;
+    showAuthNotice();
+    renderLogin();
+  };
   app.querySelectorAll("button").forEach(button => { button.disabled = authBusy; });
   document.querySelector("#switch-mode").onclick = async () => {
     if (authBusy) return;
@@ -320,39 +363,45 @@ function renderLogin() {
     authBusy = true;
     renderLogin();
     try {
-      await load();
+      await load(!demo);
     } finally {
       authBusy = false;
       app.querySelectorAll(".login-panel button").forEach(button => { button.disabled = false; });
     }
   };
   const telegramButton = document.querySelector("#telegram-login");
-  if (telegramButton) telegramButton.onclick = () => signIn("");
+  if (telegramButton) telegramButton.onclick = () => signIn({});
   app.querySelector("form").onsubmit = async event => {
     event.preventDefault();
-    await signIn(event.currentTarget.elements[codeName].value.trim());
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    if (activation && values.new_password !== values.repeat_password) return showAuthNotice("password_mismatch");
+    await signIn(demo ? {invite: values.password.trim()} : {
+      login: values.username, invite: values.invite || "", password: activation ? values.new_password : values.work_password
+    });
   };
 }
-async function signIn(code) {
+async function signIn(credentials) {
   if (authBusy) return;
-  if (!demo && demoPasswords.has(code.toLowerCase())) {
-    setMode(true);
-    renderLogin();
-  }
   authBusy = true;
   app.querySelectorAll("button").forEach(button => { button.disabled = true; });
   try {
-    await api("login", {init: demo ? "" : init(), invite: code});
+    await api("login", {init: demo ? "" : init(), ...credentials});
     if (!demo) localStorage.removeItem(manualLogoutKey);
     needsInvite = false;
     showAuthNotice();
     await load();
   } catch (error) {
-    needsInvite = error.message === "invite_required";
+    if (error.message === "password_required") {
+      showAuthNotice("invalid_login");
+      return;
+    }
     const message = words[error.message] ? error.message :
       error.status === 400 || error.status === 403 ? "invalid_login" : "error";
     showAuthNotice(message);
-    if (needsInvite || message === "telegram_linked") renderLogin();
+    if (message === "invite_required" || message === "telegram_linked") {
+      needsInvite = message === "invite_required";
+      renderLogin();
+    }
   } finally {
     authBusy = false;
     app.querySelectorAll(".login-panel button").forEach(button => { button.disabled = false; });
@@ -375,7 +424,7 @@ function render(preserve = false) {
   app.innerHTML = `<div class="workspace">
     <aside class="workspace-sidebar">
       <nav class="workspace-nav" aria-label="${t("workspace")}">
-        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${lead ? nav("clients", "client_database") : ""}
+        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${lead ? nav("clients", "client_database") : ""}${lead && !demo ? nav("staff", "staff") : ""}
       </nav>
       <div class="workspace-account">
         <div class="account-name"><span aria-hidden="true">${esc(profileName(user).trim().charAt(0).toUpperCase())}</span><strong>${esc(profileName(user))}</strong></div>
@@ -406,12 +455,12 @@ function render(preserve = false) {
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
       </details>
-      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button type="button" data-number="${esc(row.number)}" data-status="accepted">${t("accept")}</button><button type="button" data-number="${esc(row.number)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}
-      ${demo && user.role === "manager" ? `<div class="order-actions"><button type="button" class="secondary" data-edit="${esc(row.number)}">${t("edit")}</button></div>` : ""}
+      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button type="button" data-number="${esc(row.number)}" data-version="${esc(row.version)}" data-status="accepted">${t("accept")}</button><button type="button" data-number="${esc(row.number)}" data-version="${esc(row.version)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}
+      ${manager && (demo || row.status === "pending") ? `<div class="order-actions"><button type="button" class="secondary" data-edit="${esc(row.number)}">${t("edit")}</button></div>` : ""}
     </article>`).join("") : `<div class="empty"><strong>${t("empty")}</strong><p>${t(manager ? "empty_manager" : "empty_other")}</p></div>`}
     <div id="no-results" class="empty" hidden><strong>${t("no_results")}</strong><p>${t("filter_empty")}</p></div>
     </div></section></div>
-    ${manager ? formMarkup() : ""}${lead ? clientsMarkup() : ""}
+    ${manager ? formMarkup() : ""}${lead ? clientsMarkup() : ""}${lead && !demo ? staffMarkup() : ""}
     </div></div>`;
   bindFilters(orders);
   if (user.role === "lead") bindClients();
@@ -540,9 +589,11 @@ function dashboardMarkup(dashboard, plants, locale) {
 }
 
 function showWorkspace(view, focus = false) {
-  const views = {journal: "journal-view", create: "new-order", clients: "clients-panel"};
+  const views = {journal: "journal-view", create: "new-order", clients: "clients-panel", staff: "staff-panel"};
   if (!document.getElementById(views[view])) view = "journal";
   workspaceView = view;
+  if (view === "staff") loadStaff();
+  else document.getElementById("staff-list")?.replaceChildren();
   for (const [name, id] of Object.entries(views)) {
     const pane = document.getElementById(id);
     if (pane) pane.hidden = name !== view;
@@ -555,6 +606,47 @@ function showWorkspace(view, focus = false) {
     document.getElementById(views[view]).querySelector("h1, h2").focus({preventScroll: true});
     window.scrollTo(0, 0);
     document.querySelector("main").scrollTo(0, 0);
+  }
+}
+function staffMarkup() {
+  return `<section id="staff-panel"><div class="page-heading"><h1 tabindex="-1">${t("staff")}</h1></div>
+    <div class="journal" id="staff-list"></div></section>`;
+}
+async function loadStaff() {
+  const list = document.getElementById("staff-list");
+  list.textContent = t("loading_workspace");
+  try {
+    const {staff} = await api("staff");
+    list.innerHTML = staff.map(person => {
+      const status = person.active ? "active" : person.expires * 1000 > Date.now() ? "waiting" : "expired";
+      return `<div class="staff-row"><div><strong>${esc(person.name)} · ${esc(person.login)}</strong>
+        <p class="hint">${t(person.role === "plant" ? "dispatcher" : person.role)} · <span>${t(status)}</span></p></div>
+        <button type="button" class="secondary">${t("reissue")}</button><div role="status" hidden></div></div>`;
+    }).join("");
+    list.querySelectorAll("button").forEach((button, index) => {
+      const person = staff[index];
+      button.onclick = async () => {
+        if (!confirm(`${t("reset_warning")} ${person.name}?`)) return;
+        const feedback = button.nextElementSibling;
+        button.disabled = true;
+        feedback.hidden = false;
+        feedback.textContent = t("loading_workspace");
+        try {
+          const result = await api("staff", {id: person.id});
+          button.parentElement.querySelector("span").textContent = t("waiting");
+          const until = new Date(result.expires * 1000).toLocaleString(locales[Number(language.value)]);
+          feedback.innerHTML = `<p class="hint">${t("private_code")} ${esc(until)}</p>
+            <input readonly aria-label="${t("invite")}" value="${esc(result.code)}">`;
+          feedback.querySelector("input").select();
+        } catch (error) {
+          fail(error, feedback);
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
+  } catch (error) {
+    fail(error, list);
   }
 }
 function clientsMarkup() {
@@ -917,6 +1009,10 @@ function companySearchKey(value) {
 function bindForm() {
   const form = document.querySelector("#order");
   const refreshLocation = bindLocation(form, t);
+  if (editingOrder && !demo) {
+    form.elements.plant.disabled = true;
+    form.elements.request_date.readOnly = true;
+  }
   if (demo) for (const control of form.querySelectorAll("[required]")) control.required = false;
   const cancelEdit = form.querySelector("#cancel-edit");
   if (cancelEdit) cancelEdit.onclick = () => {
@@ -1012,7 +1108,10 @@ function bindForm() {
     document.querySelector("#order-feedback").textContent = "";
     try {
       const editing = editingOrder;
-      if (editing) data.number = editing.number;
+      if (editing) {
+        data.number = editing.number;
+        if (!demo) { data.plant = editing.plant; data.version = editing.version; }
+      }
       const {number} = await api(editing ? "edit" : "orders", data);
       pendingOrderId = undefined;
       editingOrder = undefined;
