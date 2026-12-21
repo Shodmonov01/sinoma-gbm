@@ -24,7 +24,7 @@ const words = {
   order_list: ["Список заявок", "Буюртмалар рўйхати", "订单列表"],
   password: ["Демо-пароль", "Демо пароли", "演示密码"],
   title: ["Заявки на бетон", "Бетон буюртмалари", "混凝土订单"],
-  login: ["Войти", "Кириш", "登录"], invite: ["Код приглашения", "Таклиф коди", "邀请码"],
+  login: ["Войти", "Кириш", "登录"],
   logout: ["Выйти", "Чиқиш", "退出"], create: ["Новая заявка", "Янги буюртма", "新订单"],
   plant: ["Завод", "Завод", "工厂"], manager: ["Ответственный менеджер", "Масъул менежер", "负责经理"],
   contract: ["Тип заявки", "Буюртма тури", "订单类型"], yes: ["Есть контракт", "Шартнома бор", "有合同"], no: ["Нет контракта", "Шартнома йўқ", "无合同"],
@@ -79,38 +79,68 @@ const words = {
   demo_access: ["Вход в демо", "Демога кириш", "演示登录"],
   open_demo: ["Открыть демо", "Демони очиш", "打开演示"],
   demo_help: ["Тестовые пароли: manager1, dispatcher или owner.", "Синов пароллари: manager1, dispatcher ёки owner.", "演示密码：manager1、dispatcher 或 owner。"],
-  telegram_login: ["Для первого входа откройте приложение в Telegram. С компьютера могут войти активированные диспетчеры.", "Биринчи кириш учун иловани Telegram орқали очинг. Фаоллаштирилган диспетчерлар компьютердан кириши мумкин.", "首次登录请在 Telegram 中打开应用。已激活的调度员可在电脑上登录。"],
+  telegram_login: ["Первый вход через Telegram. Если вы уже задали логин и пароль в профиле, введите их здесь.", "Биринчи марта Telegram орқали киринг. Профилда логин ва парол ўрнатган бўлсангиз, шу ерда киритинг.", "首次登录请使用 Telegram。如已在个人资料中设置登录名和密码，可在此输入。"],
   telegram_continue: ["Открыть @sinoma_bot", "@sinoma_bot ни очиш", "打开 @sinoma_bot"],
-  telegram_signin: ["Вход администратора через Telegram", "Администраторнинг Telegram орқали кириши", "管理员通过 Telegram 登录"],
-  invite_invalid: ["Проверьте логин и код. Если код истёк или использован, запросите новый.", "Логин ва кодни текширинг. Код эскирган ёки ишлатилган бўлса, янгисини сўранг.", "请核对登录名和邀请码。如果已过期或已使用，请申请新码。"],
-  invite_required: ["Введите логин и личный код от администратора. Придумайте пароль для приложения.", "Логин ва администратор берган шахсий кодни киритинг. Илова учун парол ўйлаб топинг.", "输入管理员提供的登录名和个人邀请码，为此应用设置密码。"],
+  telegram_signin: ["Войти через Telegram", "Telegram орқали кириш", "通过 Telegram 登录"],
+  not_listed: ["Запросите доступ. Администратор увидит ваши имя и @username из Telegram.", "Кириш учун сўров юборинг. Администратор Telegram даги исмингиз ва @username ни кўради.", "请申请访问权限。管理员将看到您的 Telegram 姓名和用户名。"],
+  handle_missing: ["Можно запросить доступ без @username. Администратор увидит ваше имя из Telegram.", "Сўровни @username сиз ҳам юбориш мумкин. Администратор Telegram даги исмингизни кўради.", "没有用户名也可以申请，管理员会看到您的 Telegram 姓名。"],
+  handle_expired: ["Срок первого входа истёк. Запросите доступ.", "Биринчи кириш муддати тугади. Сўров юборинг.", "首次登录已过期，请申请访问权限。"],
+  request_access: ["Запросить доступ", "Кириш учун сўров юбориш", "申请访问"],
+  request_pending: ["Запрос отправлен. После одобрения нажмите «Проверить доступ» или откройте приложение заново.", "Сўров юборилди. Тасдиқлангач «Киришни текшириш»ни босинг ёки иловани қайта очинг.", "申请已发送。获批后点击“检查权限”或重新打开应用。"],
+  request_rejected: ["Запрос отклонён. Обратитесь к администратору или попробуйте через сутки.", "Сўров рад этилди. Администраторга мурожаат қилинг ёки бир кундан кейин қайта урининг.", "申请已被拒绝，请联系管理员或在 24 小时后重试。"],
+  check_access: ["Проверить доступ", "Киришни текшириш", "检查权限"],
+  requests: ["Запросы на доступ", "Кириш сўровлари", "访问申请"],
+  review: ["Назначить роль", "Вазифа бериш", "分配角色"],
+  approve: ["Предоставить доступ", "Киришга рухсат бериш", "批准访问"],
+  approved: ["Доступ предоставлен.", "Киришга рухсат берилди.", "已批准访问。"],
+  declined: ["Запрос отклонён.", "Сўров рад этилди.", "已拒绝申请。"],
+  decline_prompt: ["Отклонить запрос на доступ", "Кириш сўровини рад этиш", "拒绝访问申请"],
+  request_closed: ["Запрос уже обработан. Обновите список.", "Сўров кўриб чиқилган. Рўйхатни янгиланг.", "该申请已处理，请刷新列表。"],
+  new_account: ["Новая учётная запись", "Янги ҳисоб", "新账号"],
+  existing: ["Сотрудник из списка", "Рўйхатдаги ходим", "现有员工"],
+  choose_access: ["Роль или сотрудник из списка", "Вазифа ёки рўйхатдаги ходим", "角色或现有员工"],
+  verify_person: ["Проверьте личность заявителя. Для сотрудника из списка сохранится его текущая роль.", "Ариза берувчини текширинг. Рўйхатдаги ходимнинг жорий вазифаси сақланади.", "请确认申请人身份。选择现有员工会保留其角色。"],
+  no_username: ["Без @username", "@username йўқ", "无用户名"],
+  handle_invalid: ["Проверьте @username в Telegram.", "Telegram даги @username ни текширинг.", "请检查 Telegram 用户名。"],
+  handle_taken: ["Этот @username уже добавлен.", "Бу @username аллақачон қўшилган.", "该用户名已添加。"],
+  profile: ["Профиль", "Профиль", "个人资料"],
+  profile_hint: ["В Telegram вход автоматический. Логин и пароль нужны для входа через браузер.", "Telegram орқали автоматик кирасиз. Логин ва парол браузер орқали кириш учун керак.", "Telegram 会自动登录。登录名和密码用于浏览器登录。"],
+  profile_web: ["Изменить данные входа можно в Telegram.", "Кириш маълумотларини Telegram орқали ўзгартиринг.", "请在 Telegram 中修改登录信息。"],
+  profile_saved: ["Логин и пароль сохранены. Другие сеансы завершены.", "Логин ва парол сақланди. Бошқа сеанслар ёпилди.", "登录名和密码已保存，其他会话已退出。"],
+  login_invalid: ["Логин от 3 до 64 символов. Используйте латинские буквы, цифры, точку, дефис или подчёркивание.", "Логин 3–64 белгидан иборат бўлсин. Лотин ҳарфлари, рақамлар, нуқта, чизиқча ёки пастки чизиқдан фойдаланинг.", "登录名长度为 3–64 个字符，可用英文字母、数字、点、连字符和下划线。"],
+  login_taken: ["Логин уже занят.", "Логин банд.", "该登录名已被使用。"],
   telegram_required: ["Откройте приложение через @sinoma_bot.", "Иловани @sinoma_bot орқали очинг.", "请通过 @sinoma_bot 打开应用。"],
   username: ["Логин", "Логин", "登录名"],
   work_password: ["Пароль приложения", "Илова пароли", "应用密码"],
   new_password: ["Новый пароль · от 10 символов", "Янги парол · камида 10 белги", "新密码 · 至少 10 个字符"],
   repeat_password: ["Повторите пароль", "Паролни такрорланг", "确认密码"],
-  password_weak: ["Придумайте пароль от 10 символов, отличный от кода и логина.", "Код ва логиндан фарқли камида 10 белгили парол танланг.", "密码至少 10 个字符，且应与邀请码和登录名不同。"],
+  password_weak: ["Придумайте пароль от 10 символов, отличный от логина.", "Логиндан фарқли камида 10 белгили парол танланг.", "密码至少 10 个字符，且应与登录名不同。"],
   password_mismatch: ["Пароли не совпадают.", "Пароллар мос келмади.", "两次密码不一致。"],
   login_limited: ["Слишком много попыток. Повторите через 5 минут.", "Уринишлар кўп. 5 дақиқадан кейин қайта киринг.", "尝试次数过多，请在 5 分钟后重试。"],
-  first_login: ["Первый вход", "Биринчи кириш", "首次登录"],
-  activate: ["Активировать и войти", "Фаоллаштириш ва кириш", "激活并登录"],
-  have_account: ["Уже есть пароль", "Паролим бор", "已有密码"],
+  add_staff: ["Добавить сотрудника", "Ходим қўшиш", "添加员工"],
+  add_handle: ["Указать @username", "@username киритиш", "填写用户名"],
+  handle: ["Имя в Telegram", "Telegram даги ном", "Telegram 用户名"],
+  staff_name: ["ФИО (необязательно)", "Ф.И.Ш. (ихтиёрий)", "姓名（选填）"],
+  staff_role: ["Роль", "Вазифа", "角色"],
+  staff_hint: ["Сверьте @username с сотрудником. На первый вход через @sinoma_bot есть 7 дней.", "Ходимнинг @username номини текширинг. @sinoma_bot орқали биринчи кириш учун 7 кун бор.", "请与员工核对 @username。首次登录需在 7 天内通过 @sinoma_bot 完成。"],
+  staff_saved: ["Доступ настроен. Сотрудник может открыть @sinoma_bot.", "Кириш созланди. Ходим @sinoma_bot ни очиши мумкин.", "访问权限已设置。员工可打开 @sinoma_bot。"],
+  no_handle: ["Нет привязки", "Боғланмаган", "未绑定"],
+  revoke: ["Отключить", "Узиб қўйиш", "停用"],
+  revoke_warning: ["Закрыть доступ, завершить сеансы и удалить пароль сотрудника", "Ходимнинг киришини тўхтатиш, сеансларини ёпиш ва паролини ўчириш", "停用此员工的访问权限、注销会话并移除密码"],
+  revoked: ["Доступ закрыт.", "Кириш ёпилди.", "已停用。"],
   order_locked: ["Заявка уже изменена. Вернитесь в журнал и обновите его.", "Буюртма ўзгарган. Журнални янгиланг.", "订单已更改，请刷新列表。"],
   staff: ["Сотрудники", "Ходимлар", "员工"],
   active: ["Активирован", "Фаол", "已激活"],
-  expired: ["Код истёк", "Код эскирган", "邀请码已过期"],
-  waiting: ["Ждёт активации", "Фаоллаштириш кутилмоқда", "待激活"],
-  reissue: ["Новый код", "Янги код", "新邀请码"],
-  reset_warning: ["Завершить все сеансы, сбросить пароль и привязку Telegram, заменить код сотрудника", "Барча сеансларни ёпиш, парол ва Telegram боғланишини бекор қилиш, ходим кодини алмаштириш", "结束全部会话、重置密码、解绑 Telegram 并重新生成此员工的邀请码"],
-  private_code: ["Код виден один раз. Передайте лично. Действует до", "Код бир марта кўринади. Шахсан беринг. Амал қилиш муддати", "邀请码仅显示一次，请私下交给本人。有效期至"],
+  expired: ["Срок входа истёк", "Кириш муддати тугади", "已过期"],
+  waiting: ["Ожидает входа", "Кириш кутилмоқда", "等待登录"],
   viewer: ["Только просмотр", "Фақат кўриш", "仅查看"],
   dispatcher: ["Диспетчер", "Диспетчер", "调度员"],
   telegram_expired: ["Проверка Telegram устарела. Закройте мини‑апп и откройте его заново через бота.", "Telegram текширувининг муддати тугади. Мини иловани ёпинг ва бот орқали қайта очинг.", "Telegram 验证已过期。请关闭小程序并通过机器人重新打开。"],
   telegram_invalid: ["Не удалось подтвердить аккаунт Telegram. Закройте мини‑апп и откройте его заново через бота.", "Telegram ҳисобини тасдиқлаб бўлмади. Мини иловани ёпинг ва бот орқали қайта очинг.", "无法验证 Telegram 账号。请关闭小程序并通过机器人重新打开。"],
-  telegram_linked: ["У этого Telegram-аккаунта уже есть привязка. Войдите через Telegram без кода.", "Бу Telegram ҳисоби аллақачон боғланган. Telegram орқали таклиф кодисиз киринг.", "此 Telegram 账号已绑定。请直接通过 Telegram 登录。"],
+  telegram_linked: ["Аккаунт уже привязан. Обновите список.", "Ҳисоб боғланган. Рўйхатни янгиланг.", "账号已绑定，请刷新列表。"],
   signed_out: ["Вы вышли из аккаунта.", "Ҳисобдан чиқдингиз.", "您已退出登录。"],
   invalid_field: ["Проверьте поле", "Майдонни текширинг", "请检查字段"],
-  invalid_login: ["Не удалось войти. Проверьте логин и пароль.", "Кириб бўлмади. Код ёки паролни текширинг.", "登录失败，请检查邀请码或密码。"],
+  invalid_login: ["Не удалось войти. Проверьте логин и пароль.", "Кириб бўлмади. Логин ва паролни текширинг.", "登录失败，请检查登录名和密码。"],
   status_changed: ["Заявка уже изменилась. Проверьте обновлённые данные.", "Буюртма ўзгарган. Янгиланган маълумотларни текширинг.", "订单已更改，请核对最新信息。"],
   map: ["Открыть на карте", "Харитада очиш", "在地图中打开"],
   yandex_map: ["Яндекс Карты", "Яндекс Хариталари", "Yandex 地图"],
@@ -180,7 +210,6 @@ let excelFeedback;
 let submitting = false;
 let stateRequest = 0;
 let authBusy = false;
-let needsInvite = false;
 let authNotice;
 const t = key => words[key]?.[Number(language.value)] || key;
 const productLabel = (key, value) =>
@@ -266,7 +295,8 @@ function telegramText(row) {
 async function api(path, data, verifyTelegram = false) {
   if (demo) return demoApi(path, data);
   const response = await fetch("/api/" + path, data === undefined ? (verifyTelegram && init() ? {headers: {"X-Telegram-Init": init()}} : {}) : {
-    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
+    method: "POST", headers: {"Content-Type": "application/json", ...(path === "profile" && init() ? {"X-Telegram-Init": init()} : {})},
+    body: JSON.stringify(data),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(result.error), {status: response.status});
@@ -276,12 +306,11 @@ const init = () => window.Telegram?.WebApp?.initData || "";
 function showAuthNotice(key) {
   authNotice = key;
   notice.textContent = key ? t(key) : "";
-  notice.classList.toggle("auth-error", Boolean(key && key !== "signed_out"));
+  notice.classList.toggle("auth-error", Boolean(key && !["signed_out","request_pending","not_listed","handle_missing"].includes(key)));
 }
 function setMode(demoMode) {
   demo = demoMode;
   state = null;
-  needsInvite = false;
   pendingOrderId = undefined;
   editingOrder = undefined;
   workspaceView = "journal";
@@ -311,6 +340,7 @@ async function load(auto = false, preserve = false) {
   try {
     const result = await api("state", undefined, auto);
     if (request !== stateRequest) return;
+    if (!state && result.user.login === "" && init() && !demo) workspaceView = "profile";
     state = result;
     if (authNotice) showAuthNotice();
     render(preserve);
@@ -320,42 +350,32 @@ async function load(auto = false, preserve = false) {
     if (state) setMode(demo);
     if (!demo && auto && init() && localStorage.getItem(manualLogoutKey) !== "1") {
       try {
-        await api("login", {init: init(), invite: ""});
+        await api("login", {init: init()});
         if (request !== stateRequest) return;
         showAuthNotice();
         return load();
       } catch (error) {
         if (request !== stateRequest) return;
-        needsInvite = error.message === "invite_required";
-        if (!needsInvite && error.message !== "password_required") showAuthNotice(words[error.message] ? error.message : "error");
+        showAuthNotice(words[error.message] ? error.message : "error");
       }
     }
     renderLogin();
   }
 }
 function renderLogin() {
-  const activation = !demo && needsInvite && !!init();
-  const help = demo ? "demo_help" : activation ? "invite_required" : !init() ? "telegram_login" : "";
-  const passwordAttrs = 'required maxlength="256" autocapitalize="none" spellcheck="false"';
+  const telegram = !demo && !!init();
+  const canRequest = ["not_listed", "handle_missing", "handle_expired"].includes(authNotice);
+  const checking = canRequest || ["request_pending","request_rejected"].includes(authNotice);
   const credentials = demo ? field("password", "password", 'required autocomplete="off"') :
     field("username", "text", 'required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"') +
-    (activation ? field("invite", "text", 'required autocomplete="one-time-code" autocapitalize="none" spellcheck="false"') +
-      field("new_password", "password", passwordAttrs + ' minlength="10" autocomplete="new-password"') +
-      field("repeat_password", "password", passwordAttrs + ' autocomplete="new-password"')
-      : field("work_password", "password", passwordAttrs + ' autocomplete="current-password"'));
-  app.innerHTML = `<section class="login-panel"><h1>${t(demo ? "demo_access" : activation ? "first_login" : "work_access")}</h1>
-    ${help ? `<p class="hint">${t(help)}</p>` : ""}
-    ${!demo && !init() ? `<a class="bot-link" href="https://t.me/sinoma_bot" target="_blank" rel="noopener">${t("telegram_continue")}</a>` : ""}
-    <form class="grid">${credentials}<button>${t(activation ? "activate" : "login")}</button></form>
-    ${!demo && init() ? `<button id="toggle-activation" type="button" class="secondary">${t(activation ? "have_account" : "first_login")}</button>
-      ${!activation ? `<button id="telegram-login" class="secondary" type="button">${t("telegram_signin")}</button>` : ""}` : ""}
+    field("work_password", "password", 'required maxlength="256" autocomplete="current-password"');
+  app.innerHTML = `<section class="login-panel"><h1>${t(demo ? "demo_access" : "work_access")}</h1>
+    ${telegram && canRequest ? `<button id="request-access" type="button">${t("request_access")}</button>` : ""}
+    ${telegram ? `<button id="telegram-login" type="button" class="${canRequest ? "secondary" : ""}">${t(checking ? "check_access" : "telegram_signin")}</button>` :
+      `<p class="hint">${t(demo ? "demo_help" : "telegram_login")}</p>
+      ${!demo ? botLink() : ""}
+      <form class="grid">${credentials}<button>${t("login")}</button></form>`}
     <button id="switch-mode" class="secondary" type="button">${t(demo ? "work_access" : "open_demo")}</button></section>`;
-  const toggle = document.querySelector("#toggle-activation");
-  if (toggle) toggle.onclick = () => {
-    needsInvite = !needsInvite;
-    showAuthNotice();
-    renderLogin();
-  };
   app.querySelectorAll("button").forEach(button => { button.disabled = authBusy; });
   document.querySelector("#switch-mode").onclick = async () => {
     if (authBusy) return;
@@ -369,16 +389,31 @@ function renderLogin() {
       app.querySelectorAll(".login-panel button").forEach(button => { button.disabled = false; });
     }
   };
+  const requestButton = document.querySelector("#request-access");
+  if (requestButton) requestButton.onclick = async () => {
+    if (authBusy) return;
+    authBusy = true;
+    app.querySelectorAll("button").forEach(button => { button.disabled = true; });
+    try {
+      const {status} = await api("request-access", {init: init()});
+      showAuthNotice(status === "already_linked" ? null : status);
+    } catch (error) {
+      showAuthNotice(words[error.message] ? error.message : "error");
+    } finally {
+      authBusy = false;
+      renderLogin();
+    }
+  };
   const telegramButton = document.querySelector("#telegram-login");
   if (telegramButton) telegramButton.onclick = () => signIn({});
-  app.querySelector("form").onsubmit = async event => {
+  else app.querySelector("form").onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
-    if (activation && values.new_password !== values.repeat_password) return showAuthNotice("password_mismatch");
-    await signIn(demo ? {invite: values.password.trim()} : {
-      login: values.username, invite: values.invite || "", password: activation ? values.new_password : values.work_password
-    });
+    await signIn(demo ? {invite: values.password.trim()} : {login: values.username, password: values.work_password});
   };
+}
+function botLink() {
+  return `<a class="bot-link" href="https://t.me/sinoma_bot" target="_blank" rel="noopener">${t("telegram_continue")}</a>`;
 }
 async function signIn(credentials) {
   if (authBusy) return;
@@ -387,21 +422,11 @@ async function signIn(credentials) {
   try {
     await api("login", {init: demo ? "" : init(), ...credentials});
     if (!demo) localStorage.removeItem(manualLogoutKey);
-    needsInvite = false;
     showAuthNotice();
     await load();
   } catch (error) {
-    if (error.message === "password_required") {
-      showAuthNotice("invalid_login");
-      return;
-    }
-    const message = words[error.message] ? error.message :
-      error.status === 400 || error.status === 403 ? "invalid_login" : "error";
-    showAuthNotice(message);
-    if (message === "invite_required" || message === "telegram_linked") {
-      needsInvite = message === "invite_required";
-      renderLogin();
-    }
+    showAuthNotice(words[error.message] ? error.message : "invalid_login");
+    renderLogin();
   } finally {
     authBusy = false;
     app.querySelectorAll(".login-panel button").forEach(button => { button.disabled = false; });
@@ -420,11 +445,11 @@ function render(preserve = false) {
   const locale = locales[Number(language.value)];
   const manager = user.role === "manager";
   const lead = user.role === "lead";
-  const nav = (view, key) => `<button type="button" class="nav-item" data-view="${view}">${t(key)}</button>`;
+  const nav = (view, key) => `<button type="button" class="nav-item" data-view="${view}">${t(key)}${view === "staff" ? `<span id="request-count">${user.requests ? " · " + user.requests : ""}</span>` : ""}</button>`;
   app.innerHTML = `<div class="workspace">
     <aside class="workspace-sidebar">
       <nav class="workspace-nav" aria-label="${t("workspace")}">
-        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${lead ? nav("clients", "client_database") : ""}${lead && !demo ? nav("staff", "staff") : ""}
+        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${lead ? nav("clients", "client_database") : ""}${lead && !demo ? nav("staff", "staff") : ""}${!demo && !lead ? nav("profile", "profile") : ""}
       </nav>
       <div class="workspace-account">
         <div class="account-name"><span aria-hidden="true">${esc(profileName(user).trim().charAt(0).toUpperCase())}</span><strong>${esc(profileName(user))}</strong></div>
@@ -460,10 +485,11 @@ function render(preserve = false) {
     </article>`).join("") : `<div class="empty"><strong>${t("empty")}</strong><p>${t(manager ? "empty_manager" : "empty_other")}</p></div>`}
     <div id="no-results" class="empty" hidden><strong>${t("no_results")}</strong><p>${t("filter_empty")}</p></div>
     </div></section></div>
-    ${manager ? formMarkup() : ""}${lead ? clientsMarkup() : ""}${lead && !demo ? staffMarkup() : ""}
+    ${manager ? formMarkup() : ""}${lead ? clientsMarkup() : ""}${lead && !demo ? staffMarkup() : ""}${!demo && !lead ? profileMarkup(user) : ""}
     </div></div>`;
   bindFilters(orders);
   if (user.role === "lead") bindClients();
+  if (!demo && !lead) bindProfile();
   for (const button of app.querySelectorAll("[data-view]")) {
     button.onclick = () => showWorkspace(button.dataset.view, true);
   }
@@ -479,7 +505,6 @@ function render(preserve = false) {
     try {
       await api("logout", {});
       state = null;
-      needsInvite = false;
       pendingOrderId = undefined;
       editingOrder = undefined;
       workspaceView = "journal";
@@ -589,11 +614,12 @@ function dashboardMarkup(dashboard, plants, locale) {
 }
 
 function showWorkspace(view, focus = false) {
-  const views = {journal: "journal-view", create: "new-order", clients: "clients-panel", staff: "staff-panel"};
+  const views = {journal: "journal-view", create: "new-order", clients: "clients-panel", staff: "staff-panel", profile: "profile-panel"};
   if (!document.getElementById(views[view])) view = "journal";
   workspaceView = view;
   if (view === "staff") loadStaff();
   else document.getElementById("staff-list")?.replaceChildren();
+  if (view !== "profile") document.getElementById("profile-form")?.reset();
   for (const [name, id] of Object.entries(views)) {
     const pane = document.getElementById(id);
     if (pane) pane.hidden = name !== view;
@@ -608,41 +634,172 @@ function showWorkspace(view, focus = false) {
     document.querySelector("main").scrollTo(0, 0);
   }
 }
+function profileMarkup(user) {
+  return `<section id="profile-panel">
+    <div class="page-heading"><h1 tabindex="-1">${t("profile")}</h1></div>
+    <div class="client-tools profile-box">
+      <h2>${esc(profileName(user))}</h2>
+      <p class="hint">${t(init() ? "profile_hint" : "profile_web")}</p>
+      ${init() ? `<form id="profile-form">
+        ${field("username", "text", `required value="${esc(user.login)}" maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"`)}
+        ${field("new_password", "password", 'required minlength="10" maxlength="256" autocomplete="new-password"')}
+        ${field("repeat_password", "password", 'required maxlength="256" autocomplete="new-password"')}
+        <button>${t("save_changes")}</button><p role="status" class="hint"></p>
+      </form>` : botLink()}
+    </div></section>`;
+}
+function accountError(error, target) {
+  if (error.status === 401 && error.message !== "telegram_expired") return fail(error, target);
+  target.classList.add("error");
+  target.textContent = t(words[error.message] ? error.message : "error");
+}
+function bindProfile() {
+  const form = document.getElementById("profile-form");
+  if (!form) return;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const feedback = form.querySelector("[role=status]");
+    const submit = form.querySelector("button");
+    const {username, new_password, repeat_password} = Object.fromEntries(new FormData(form));
+    if (new_password !== repeat_password) return accountError({message: "password_mismatch"}, feedback);
+    submit.disabled = true;
+    feedback.textContent = "";
+    try {
+      const result = await api("profile", {login: username, password: new_password});
+      if (!form.isConnected) return;
+      state.user.login = result.login;
+      form.elements.username.defaultValue = result.login;
+      form.reset();
+      feedback.classList.remove("error");
+      feedback.textContent = t("profile_saved");
+    } catch (error) {
+      accountError(error, feedback);
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}
 function staffMarkup() {
-  return `<section id="staff-panel"><div class="page-heading"><h1 tabindex="-1">${t("staff")}</h1></div>
+  return `<section id="staff-panel"><div class="page-heading"><h1 tabindex="-1">${t("staff")}</h1>
+    <button type="button" id="add-staff">+ ${t("add_staff")}</button></div>
+    <div class="client-tools" id="staff-editor" hidden></div>
+    <p class="hint" role="status" id="staff-feedback"></p>
+    <div id="requests-list"></div>
     <div class="journal" id="staff-list"></div></section>`;
+}
+function staffRole(person) {
+  return person.role === "plant" ? `${t("dispatcher")} · ${t("plant")} №${person.plant}` : t(person.role);
 }
 async function loadStaff() {
   const list = document.getElementById("staff-list");
+  const editor = document.getElementById("staff-editor");
+  const feedback = document.getElementById("staff-feedback");
+  const add = document.getElementById("add-staff");
+  add.disabled = true;
+  editor.hidden = true;
   list.textContent = t("loading_workspace");
   try {
-    const {staff} = await api("staff");
+    const {staff, requests} = await api("staff");
+    if (!list.isConnected) return;
+    const inbox = document.getElementById("requests-list");
+    state.user.requests = requests.length;
+    document.getElementById("request-count").textContent = requests.length ? " · " + requests.length : "";
+    inbox.innerHTML = requests.length ? `<h2>${t("requests")} · ${requests.length}</h2><div class="journal">
+      ${requests.map(r => `<div class="staff-row"><div><strong>${esc(r.name)}</strong>
+        <p>${r.handle ? "@" + esc(r.handle) : t("no_username")}</p>
+        <small>${esc(new Date(r.created * 1000).toLocaleString(locales[Number(language.value)]))}</small></div>
+        <button type="button" data-approve>${t("review")}</button>
+        <button type="button" data-revoke>${t("reject")}</button></div>`).join("")}</div>` : "";
+    inbox.querySelectorAll(".staff-row").forEach((row, i) => {
+      const request = requests[i];
+      row.querySelector("[data-approve]").onclick = () => review(request);
+      row.querySelector("[data-revoke]").onclick = () => {
+        if (confirm(`${t("decline_prompt")} · ${request.name}?`)) save({action:"reject",request:request.request_id}, feedback);
+      };
+    });
     list.innerHTML = staff.map(person => {
-      const status = person.active ? "active" : person.expires * 1000 > Date.now() ? "waiting" : "expired";
-      return `<div class="staff-row"><div><strong>${esc(person.name)} · ${esc(person.login)}</strong>
-        <p class="hint">${t(person.role === "plant" ? "dispatcher" : person.role)} · <span>${t(status)}</span></p></div>
-        <button type="button" class="secondary">${t("reissue")}</button><div role="status" hidden></div></div>`;
+      const status = person.active ? "active" : !person.handle ? "no_handle" :
+        person.expires * 1000 > Date.now() ? "waiting" : "expired";
+      return `<div class="staff-row"><div><strong>${esc(person.name)}</strong>
+        <p class="hint">${staffRole(person)} · <span>${t(status)}</span></p>
+        ${person.handle ? `<p>@${esc(person.handle)}</p>` : ""}</div>
+        ${!person.active ? `<button type="button" class="secondary" data-assign>${t(person.handle ? "edit" : "add_handle")}</button>` : ""}
+        ${person.handle || person.active ? `<button type="button" class="secondary" data-revoke>${t("revoke")}</button>` : ""}
+        </div>`;
     }).join("");
-    list.querySelectorAll("button").forEach((button, index) => {
+    const plants = staff.filter(p => p.role === "plant" && !p.active && (!p.handle || p.expires * 1000 <= Date.now()));
+    async function save(payload, target) {
+      for (const b of list.closest("section").querySelectorAll("button")) b.disabled = true;
+      try {
+        await api("staff", payload);
+        if (!list.isConnected) return;
+        feedback.classList.remove("error");
+        feedback.textContent = t(({revoke:"revoked",approve:"approved",reject:"declined"})[payload.action] || "staff_saved");
+        await loadStaff();
+      } catch (error) {
+        accountError(error, target);
+      } finally {
+        for (const b of list.closest("section").querySelectorAll("button")) b.disabled = false;
+      }
+    }
+    function review(request) {
+      feedback.textContent = "";
+      const available = staff.filter(p => !p.active && (!p.handle || p.expires * 1000 <= Date.now()));
+      editor.hidden = false;
+      editor.innerHTML = `<h2>${esc(request.name)} · ${request.handle ? "@" + esc(request.handle) : t("no_username")}</h2>
+        <p class="hint">${t("verify_person")}</p>
+        <form><label>${t("choose_access")}<select name="target" required>
+          ${option("", t("staff_role"))}
+          <optgroup label="${t("existing")}">${available.map(p => option(p.id, p.name + " · " + staffRole(p))).join("")}</optgroup>
+          <optgroup label="${t("new_account")}">${option("manager",t("manager"))}${option("viewer",t("viewer"))}</optgroup>
+        </select></label>
+        <div class="form-actions"><button>${t("approve")}</button><button type="button" class="secondary">${t("cancel")}</button></div>
+        <p class="hint" role="status"></p></form>`;
+      const form = editor.querySelector("form");
+      form.querySelector("[type=button]").onclick = () => { editor.hidden = true; };
+      form.onsubmit = event => {
+        event.preventDefault();
+        const value = form.elements.target.value;
+        const selection = Number(value) ? {id: Number(value)} : {role: value};
+        save({action:"approve", request:request.request_id, ...selection}, form.querySelector("[role=status]"));
+      };
+      form.elements.target.focus();
+      editor.scrollIntoView({block:"nearest"});
+    }
+    function edit(person) {
+      feedback.textContent = "";
+      editor.hidden = false;
+      editor.innerHTML = `<h2>${person ? esc(person.name) : t("add_staff")}</h2>
+        <p class="hint">${t("staff_hint")}</p>
+        <form><div class="grid">
+        ${field("handle", "text", `required autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="@username" value="${person?.handle ? "@" + esc(person.handle) : ""}"`)}
+        ${person ? "" : select("staff_role", [["manager",t("manager")],["viewer",t("viewer")],...plants.map(p=>[p.id,staffRole(p)])]) + field("staff_name","text",'maxlength="100"')}
+        </div>
+        <div class="form-actions"><button>${t("save_changes")}</button><button type="button" class="secondary">${t("cancel")}</button></div>
+        <p class="hint" role="status"></p></form>`;
+      const form = editor.querySelector("form");
+      const role = form.elements.staff_role;
+      if (role) role.onchange = () => { form.elements.staff_name.closest("label").hidden = !!Number(role.value); };
+      form.querySelector("[type=button]").onclick = () => { editor.hidden = true; };
+      form.onsubmit = event => {
+        event.preventDefault();
+        const {handle,staff_role,staff_name} = Object.fromEntries(new FormData(form));
+        const id = person?.id || Number(staff_role);
+        save(id ? {action:"assign",id,handle} : {action:"create",role:staff_role,handle,name:staff_name},
+          form.querySelector("[role=status]"));
+      };
+      form.elements.handle.focus();
+      editor.scrollIntoView({block:"nearest"});
+    }
+    add.disabled = false;
+    add.onclick = () => edit();
+    list.querySelectorAll(".staff-row").forEach((row, index) => {
       const person = staff[index];
-      button.onclick = async () => {
-        if (!confirm(`${t("reset_warning")} ${person.name}?`)) return;
-        const feedback = button.nextElementSibling;
-        button.disabled = true;
-        feedback.hidden = false;
-        feedback.textContent = t("loading_workspace");
-        try {
-          const result = await api("staff", {id: person.id});
-          button.parentElement.querySelector("span").textContent = t("waiting");
-          const until = new Date(result.expires * 1000).toLocaleString(locales[Number(language.value)]);
-          feedback.innerHTML = `<p class="hint">${t("private_code")} ${esc(until)}</p>
-            <input readonly aria-label="${t("invite")}" value="${esc(result.code)}">`;
-          feedback.querySelector("input").select();
-        } catch (error) {
-          fail(error, feedback);
-        } finally {
-          button.disabled = false;
-        }
+      const assign = row.querySelector("[data-assign]");
+      if (assign) assign.onclick = () => edit(person);
+      const revoke = row.querySelector("[data-revoke]");
+      if (revoke) revoke.onclick = () => {
+        if (confirm(`${t("revoke_warning")} ${person.name}?`)) save({action:"revoke",id:person.id},feedback);
       };
     });
   } catch (error) {

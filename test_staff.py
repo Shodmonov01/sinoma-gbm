@@ -13,8 +13,8 @@ import app
 import staff_access
 
 
-def signed_identity(uid, age=0):
-    fields = dict(user=json.dumps({"id": uid}), auth_date=str(int(time.time())-age))
+def signed_identity(uid, age=0, handle=None):
+    fields = dict(user=json.dumps({"id": uid, "username": handle}), auth_date=str(int(time.time())-age))
     check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
     key = hmac.digest(b"WebAppData", app.TOKEN.encode(), "sha256")
     return urlencode(dict(fields, hash=hmac.digest(key, check.encode(), "sha256").hex()))
@@ -24,7 +24,7 @@ def add_account(db, name, role, plant=None):
     user = db.execute("INSERT INTO users(name,role,plant) VALUES(?,?,?) RETURNING id",
                       (name, role, plant)).fetchone()["id"]
     db.execute("INSERT INTO staff_access(user_id,login,expires) VALUES(?,?,0)", (user, name))
-    return staff_access.issue_code(db, user)[0]
+    return user
 
 
 class StaffFlow(unittest.TestCase):
@@ -34,11 +34,12 @@ class StaffFlow(unittest.TestCase):
         self.enterContext(patch.multiple(app, DB=os.path.join(folder.name, "work.db"),
                                          TOKEN="local-test", DATABASE_URL=None))
         app.initialize()
-        self.codes = {}
+        self.ids = {}
         self.cookies = {}
         with app.connect() as db:
             for i, role in enumerate(("manager", "manager", "plant", "plant", "viewer"), 1):
-                self.codes[i] = add_account(db, f"User{i}", role, i-2 if role == "plant" else None)
+                self.ids[i] = add_account(db, f"User{i}", role, i-2 if role == "plant" else None)
+                staff_access.assign_handle(db, self.ids[i], f"@TestUser{i}")
             db.execute("INSERT INTO users(name,role,telegram) VALUES('Admin','lead','6')")
             db.execute("""INSERT INTO customers VALUES('123456789','Example','["Site"]')""")
 
@@ -58,46 +59,107 @@ class StaffFlow(unittest.TestCase):
         return result[0]
 
     def credentials(self, i):
-        return dict(login=f"user{i}", password="testing-example", invite=self.codes[i], init=signed_identity(i))
+        return dict(init=signed_identity(i, handle=f"testuser{i}"))
 
     def test_telegram_activation_and_reset(self):
         data = self.credentials(1)
-        for invalid, status in [({"init": ""}, 403), ({"init": signed_identity(1, 700)}, 401),
-                                ({"init": "bad"}, 401), ({"invite": self.codes[2]}, 403),
-                                ({"password": "weak"}, 400)]:
-            self.call(1, "login", data | invalid, status)
+        self.call(1, "login", {"handle": "testuser1"}, 403)
+        self.call(1, "login", {"init": signed_identity(1), "username": "testuser1"}, 403)
+        self.call(1, "login", {"init": signed_identity(1, 700, "testuser1")}, 401)
+        self.call(1, "login", {"init": data["init"].replace("testuser1", "testuser2")}, 401)
         self.call(1, "login", data)
         self.call(1, "state", identity=2, status=401)
-        self.call(2, "login", data | {"init": signed_identity(2)}, 403)
-        self.call(2, "login", self.credentials(2) | {"init": signed_identity(1)}, 403)
+        self.call(2, "login", {"init": signed_identity(2, handle="testuser1")}, 403)
         self.call(1, "logout", {})
         self.call(1, "state", status=401)
-        self.call(1, "login", data | {"invite": "", "init": ""}, 403)
-        self.call(1, "login", data | {"invite": "", "init": signed_identity(2)}, 403)
-        self.call(1, "login", data | {"invite": ""})
+        self.call(1, "login", {"init": signed_identity(1, handle="other")})
+        self.assertEqual(self.call(1, "state")["user"]["name"], "User1")
         self.call(6, "login", {"init": signed_identity(6)})
         people = self.call(6, "staff")["staff"]
         self.assertEqual(sum(bool(i["active"]) for i in people), 1)
-        code = self.call(6, "staff", {"id": 1})["code"]
+        self.call(6, "staff", {"action":"assign", "id":1, "handle":"other"}, 400)
+        self.call(6, "staff", {"action":"revoke", "id":1})
         self.call(1, "state", status=401)
         self.call(1, "login", data, 403)
-        self.call(1, "login", data | {"invite": code})
+        self.call(6, "staff", {"action":"assign", "id":1, "handle":"@NewName"})
+        self.call(1, "login", {"init": signed_identity(1, handle="NEWNAME")})
         with app.connect() as db:
-            db.execute("UPDATE staff_access SET expires=0")
+            db.execute("UPDATE telegram_handles SET expires=0")
         self.call(2, "login", self.credentials(2), 403)
 
-    def test_dispatcher_password(self):
-        data = self.credentials(3)
-        self.call(3, "login", data)
-        self.call(3, "logout", {})
-        data.update(init="", invite="")
-        self.call(3, "login", data)
-        for _ in range(5):
-            self.call(3, "login", data | {"password": "wrong"}, 403)
-        self.call(3, "login", data, 429)
+    def test_staff_creation(self):
+        self.call(6, "login", {"init": signed_identity(6)})
+        info = dict(action="create", handle="@another_user", role="viewer")
+        self.call(6, "staff", info | {"role":"lead"}, 400)
+        self.call(6, "staff", info | {"handle":"bad username"}, 400)
+        self.call(6, "staff", info)
+        self.call(6, "staff", info | {"handle":"ANOTHER_USER"}, 400)
+        self.call(7, "login", {"init": signed_identity(7, handle="Another_User")})
+        self.assertEqual(self.call(7, "state")["user"]["role"], "viewer")
+        self.assertEqual(len(self.call(6, "staff")["staff"]), 6)
+        self.call(7, "staff", info, 403)
+        self.call(6, "staff", {"action":"revoke", "id":6}, 400)
+
+    def test_profile(self):
+        data = dict(login="new-login", password="testing-example")
+        for uid in (1, 2, 3, 5):
+            self.call(uid, "login", self.credentials(uid))
+            self.call(uid, "profile", data, 403)
+            self.call(uid, "profile", data | {"password": "weak"}, 400, uid)
+            if uid != 1:
+                self.call(uid, "profile", data, 400, uid)
+            creds = data if uid == 1 else data | {"login": f"new-login-{uid}"}
+            self.call(uid, "profile", creds, identity=uid)
+            self.assertEqual(self.call(uid, "state")["user"]["login"], creds["login"])
+            self.call(10+uid, "login", creds)
+        self.call(1, "profile", data | {"password":"updated-example"}, identity=1)
+        self.call(11, "state", status=401)
+        self.call(11, "login", data, 403)
+        for _ in range(4):
+            self.call(11, "login", data, 403)
+        self.call(11, "login", data, 429)
+        self.call(6, "login", {"init": signed_identity(6)})
+        self.call(6, "staff", {"action": "revoke", "id": 3})
+        self.call(13, "state", status=401)
+        self.call(13, "login", data | {"login":"new-login-3"}, 403)
+
+    def test_request_access(self):
+        self.call(6, "login", {"init": signed_identity(6)})
+        self.call(7, "request-access", {"role":"lead"}, 403)
+        self.call(7, "request-access", {"init":signed_identity(7, 700)}, 401)
+        data = dict(init=signed_identity(7,handle="Requester"), role="lead", name="Fake", id=1)
+        for _ in range(2):
+            self.assertEqual(self.call(7, "request-access", data)["status"], "request_pending")
+        self.call(7, "state", status=401)
+        self.assertEqual(self.call(7, "login", data, 403)["error"], "request_pending")
+        self.assertEqual(self.call(6, "state")["user"]["requests"], 1)
+        requests = self.call(6, "staff")["requests"]
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0]["name"], "Requester")
+        decision = dict(action="approve", request=requests[0]["request_id"])
+        self.call(6, "staff", decision | {"role":"lead"}, 400)
+        self.call(6, "staff", decision | {"id":6}, 400)
+        self.call(6, "staff", decision | {"id":1}, 400)
+        self.call(6, "staff", decision | {"role":"viewer"})
+        self.call(6, "staff", decision | {"role":"manager"}, 400)
+        self.call(7, "login", data)
+        self.assertEqual(self.call(7, "state")["user"]["role"], "viewer")
+        self.call(7, "staff", decision, 403)
+        self.call(6, "staff", {"action":"revoke","id":3})
+        self.call(8, "request-access", {"init":signed_identity(8)})
+        req = self.call(6, "staff")["requests"][0]
+        self.call(6, "staff", {"action":"approve", "request":req["request_id"], "id":3})
+        self.call(8, "login", {"init":signed_identity(8)})
+        self.assertEqual(self.call(8, "state")["user"]["plant"], 1)
+        self.call(9, "request-access", {"init":signed_identity(9)})
+        req = self.call(6, "staff")["requests"][0]
+        self.call(6, "staff", {"action":"reject", "request":req["request_id"]})
+        self.assertEqual(self.call(9, "login", {"init":signed_identity(9)}, 403)["error"], "request_rejected")
+        self.assertEqual(self.call(9, "request-access", {"init":signed_identity(9)})["status"], "request_rejected")
+        self.assertEqual(self.call(6, "staff")["requests"], [])
 
     def test_order_lifecycle(self):
-        for uid in self.codes:
+        for uid in self.ids:
             self.call(uid, "login", self.credentials(uid))
             self.call(uid, "staff", status=403)
             self.call(uid, "staff", {"id": 1}, 403)
