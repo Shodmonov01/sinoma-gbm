@@ -30,19 +30,33 @@ h2 { font-size: 17px; line-height: 1.35; letter-spacing: -.015em; }
 h3 { font-size: 14px; }
 a { color: var(--accent); font-weight: 650; }
 header {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: #112f29; color: #fff; border-bottom: 1px solid #36564e;
-  padding: calc(13px + var(--screen-top) + var(--telegram-top, 0px))
+  display: flex; align-items: center; gap: clamp(8px, 3vw, 24px);
+  background: var(--surface); border-bottom: 1px solid var(--line);
+  position: relative; isolation: isolate;
+  padding: calc(10px + var(--screen-top) + var(--telegram-top, 0px))
     max(calc(24px + var(--screen-right) + var(--telegram-right, 0px)), calc((100% - 1312px) / 2))
-    13px max(calc(24px + var(--screen-left) + var(--telegram-left, 0px)), calc((100% - 1312px) / 2));
+    10px max(calc(24px + var(--screen-left) + var(--telegram-left, 0px)), calc((100% - 1312px) / 2));
 }
-.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.brand strong { font-size: 13px; letter-spacing: .09em; overflow-wrap: anywhere; }
-.brand-mark {
-  display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px;
-  border-radius: 10px; color: #133b32; background: #c5efdc; font-size: 17px; font-weight: 800;
+header::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    repeating-radial-gradient(ellipse 70% 260px at 8% 340px, transparent 0 10px, #e8ebeb 11px, transparent 12px),
+    repeating-radial-gradient(ellipse 55% 240px at 92% -206px, transparent 0 9px, #e8ebeb 10px, transparent 11px);
+  mask-image: linear-gradient(105deg, transparent 12%, #0009 48%, #0008 77%, transparent 96%);
 }
-header select { --caret: #c7e6da; width: auto; max-width: 45%; min-height: 36px; background-color: #1d4239; border-color: #56736a; color: #fff; font-size: 13px; }
+.brand { display: flex; align-items: center; justify-content: space-between; flex: 0 1 178px; min-width: 0; }
+.brand-divider { width: 1px; align-self: stretch; background: #78817f; }
+/* Frame the artwork inside the original files' white margins. */
+.logo { position: relative; overflow: hidden; mix-blend-mode: multiply; }
+.logo img { position: absolute; top: 50%; left: 50%; width: var(--art-width); transform: translate(-50%, -50%); }
+.sinoma { width: 53%; aspect-ratio: 3.55; --art-width: 118%; }
+.gbm { width: 38%; aspect-ratio: 1.46; --art-width: 104%; }
+.cnbm { flex: 0 0 clamp(28px, 8vw, 42px); aspect-ratio: .7; --art-width: 202%; }
+.demo-label {
+  color: var(--accent); background: var(--mint); border-radius: 5px; padding: 3px 7px;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em;
+}
+header select { margin-left: auto; flex: none; width: auto; min-height: 40px; color: var(--accent); font-size: 13px; font-weight: 600; }
 main {
   width: 100%; max-width: 1360px; margin: 0 auto;
   padding: 28px calc(24px + var(--screen-right) + var(--telegram-right, 0px))
@@ -54,7 +68,7 @@ html.telegram-fullscreen {
   --telegram-right: var(--tg-content-safe-area-inset-right, 0px);
   --telegram-bottom: var(--tg-content-safe-area-inset-bottom, 0px);
   --telegram-left: var(--tg-content-safe-area-inset-left, 0px);
-  overflow: hidden; background: #112f29;
+  overflow: hidden; background: var(--surface);
 }
 html.telegram-fullscreen body {
   display: flex; flex-direction: column; height: var(--tg-viewport-height, 100vh);
@@ -278,6 +292,8 @@ html.telegram-fullscreen .location-dialog {
 }
 @media(max-width: 570px) {
   header { padding-right: calc(12px + var(--screen-right) + var(--telegram-right, 0px)); padding-left: calc(12px + var(--screen-left) + var(--telegram-left, 0px)); }
+  header select { padding-left: 8px; padding-right: 25px; min-height: 44px; font-size: 12px; }
+  .demo-label { font-size: 10px; padding: 2px 5px; }
   main { padding-top: 12px; padding-inline-start: calc(12px + var(--screen-left) + var(--telegram-left, 0px)); padding-inline-end: calc(12px + var(--screen-right) + var(--telegram-right, 0px)); }
   .dashboard { gap: 9px; margin-bottom: 15px; }
   .summary-card { padding: 12px; gap: 9px; }
@@ -306,7 +322,20 @@ html.telegram-fullscreen .location-dialog {
 }
 
 </style>
-<header><div class="brand"><span class="brand-mark" aria-hidden="true">S</span><strong>SINOMA GBM</strong></div><select id="language" aria-label="Language"><option value="0" lang="ru">Русский</option><option value="1" lang="uz-Cyrl-UZ">Ўзбекча</option><option value="2" lang="zh">中文</option></select></header>
+<header>
+  <div class="brand">
+    <span class="logo sinoma"><img src="/assets/sinoma.jpg" alt="Sinoma"></span>
+    <span class="brand-divider" aria-hidden="true"></span>
+    <span class="logo gbm"><img src="/assets/gbm.png" alt="GBM"></span>
+  </div>
+  <span class="demo-label" hidden>DEMO</span>
+  <select id="language" aria-label="Language">
+    <option value="0" lang="ru">Русский</option>
+    <option value="1" lang="uz-Cyrl-UZ">Ўзбекча</option>
+    <option value="2" lang="zh">中文</option>
+  </select>
+  <span class="logo cnbm"><img src="/assets/cnbm.png" alt="CNBM"></span>
+</header>
 <main><p id="notice" role="status"></p><div id="app"></div></main>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script type="module" src="/main.js"></script>
