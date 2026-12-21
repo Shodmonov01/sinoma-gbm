@@ -121,8 +121,19 @@ const words = {
   add_handle: ["Указать @username", "@username киритиш", "填写用户名"],
   handle: ["Имя в Telegram", "Telegram даги ном", "Telegram 用户名"],
   staff_name: ["ФИО (необязательно)", "Ф.И.Ш. (ихтиёрий)", "姓名（选填）"],
+  lead: ["Администратор", "Администратор", "管理员"],
+  promote: ["Сделать администратором", "Администратор қилиш", "设为管理员"],
+  demote: ["Снять права администратора", "Администратор ҳуқуқини олиб ташлаш", "撤销管理员权限"],
+  admin_confirm: ["Предоставить права администратора?", "Администратор ҳуқуқи берилсинми?", "授予管理员权限？"],
+  admin_rights: ["Будут доступны заявки обоих заводов, изменение базы клиентов и управление доступом, включая назначение других администраторов. Вход только через Telegram.", "Иккала завод буюртмаларини кўриш, мижозлар базасини ўзгартириш ва бошқа администраторларни тайинлаш мумкин бўлади. Кириш фақат Telegram орқали.", "可查看两家工厂的订单、修改客户库、管理权限并任命其他管理员。仅可通过 Telegram 登录。"],
+  admin_invite: ["Проверьте @username. Владелец этого имени получит права при первом входе в течение 24 часов.", "@username ни текширинг. Унинг эгаси 24 соат ичида биринчи марта кирганда ҳуқуқларни олади.", "请核对用户名。该用户名的持有者在 24 小时内首次登录即可获得权限。"],
+  restore_role: ["После повторного входа вернётся роль", "Қайта кирилганда аввалги вазифа тикланади", "重新登录后将恢复原角色"],
+  admin_granted: ["Права администратора выданы. Попросите сотрудника заново открыть приложение в Telegram.", "Администратор ҳуқуқи берилди. Ходим Telegram да иловани қайта очиши керак.", "已授予管理员权限。请员工在 Telegram 中重新打开应用。"],
+  admin_removed: ["Права администратора сняты. Сеансы завершены.", "Администратор ҳуқуқи олиб ташланди. Сеанслар ёпилди.", "已撤销管理员权限，并结束所有会话。"],
+  staff_changed: ["Доступ уже изменён. Обновите список.", "Рухсат ўзгарган. Рўйхатни янгиланг.", "权限已变更，请刷新列表。"],
+  you: ["Вы", "Сиз", "您"],
   staff_role: ["Роль", "Вазифа", "角色"],
-  staff_hint: ["Сверьте @username с сотрудником. На первый вход через @sinoma_bot есть 7 дней.", "Ходимнинг @username номини текширинг. @sinoma_bot орқали биринчи кириш учун 7 кун бор.", "请与员工核对 @username。首次登录需在 7 天内通过 @sinoma_bot 完成。"],
+  staff_hint: ["Сверьте @username с сотрудником. Для первого входа через @sinoma_bot есть 7 дней, для администратора — 24 часа.", "Ходимнинг @username номини текширинг. @sinoma_bot орқали биринчи кириш учун 7 кун, администратор учун 24 соат бор.", "请与员工核对 @username。首次登录需在 7 天内通过 @sinoma_bot 完成，管理员为 24 小时。"],
   staff_saved: ["Доступ настроен. Сотрудник может открыть @sinoma_bot.", "Кириш созланди. Ходим @sinoma_bot ни очиши мумкин.", "访问权限已设置。员工可打开 @sinoma_bot。"],
   no_handle: ["Нет привязки", "Боғланмаган", "未绑定"],
   revoke: ["Отключить", "Узиб қўйиш", "停用"],
@@ -685,7 +696,11 @@ function staffMarkup() {
     <div class="client-tools" id="staff-editor" hidden></div>
     <p class="hint" role="status" id="staff-feedback"></p>
     <div id="requests-list"></div>
-    <div class="journal" id="staff-list"></div></section>`;
+    <div class="journal" id="staff-list"></div>
+    <dialog id="admin-dialog" aria-labelledby="admin-title">
+      <h2 id="admin-title"></h2><strong></strong><p></p>
+      <form method="dialog" class="form-actions"><button value="cancel" class="secondary" autofocus>${t("cancel")}</button><button value="confirm"></button></form>
+    </dialog></section>`;
 }
 function staffRole(person) {
   return person.role === "plant" ? `${t("dispatcher")} · ${t("plant")} №${person.plant}` : t(person.role);
@@ -721,20 +736,36 @@ async function loadStaff() {
       const status = person.active ? "active" : !person.handle ? "no_handle" :
         person.expires * 1000 > Date.now() ? "waiting" : "expired";
       return `<div class="staff-row"><div><strong>${esc(person.name)}</strong>
-        <p class="hint">${staffRole(person)} · <span>${t(status)}</span></p>
+        <p class="hint">${person.admin ? t("lead") : staffRole(person)} · <span>${t(person.self ? "you" : status)}</span></p>
         ${person.handle ? `<p>@${esc(person.handle)}</p>` : ""}</div>
-        ${!person.active ? `<button type="button" class="secondary" data-assign>${t(person.handle ? "edit" : "add_handle")}</button>` : ""}
-        ${person.handle || person.active ? `<button type="button" class="secondary" data-revoke>${t("revoke")}</button>` : ""}
+        ${person.active && !person.self ? `<button type="button" class="secondary" data-admin>${t(person.admin ? "demote" : "promote")}</button>` : ""}
+        ${!person.active && !person.admin ? `<button type="button" class="secondary" data-assign>${t(person.handle ? "edit" : "add_handle")}</button>` : ""}
+        ${(!person.admin || !person.active) && (person.handle || person.active) ? `<button type="button" class="secondary" data-revoke>${t("revoke")}</button>` : ""}
         </div>`;
     }).join("");
     const plants = staff.filter(p => p.role === "plant" && !p.active && (!p.handle || p.expires * 1000 <= Date.now()));
+    function confirmAdmin(payload, target, recipient, previousRole) {
+      const dialog = document.getElementById("admin-dialog");
+      const removing = payload.action === "demote";
+      dialog.querySelector("h2").textContent = t(removing ? "demote" : "admin_confirm");
+      dialog.querySelector("strong").textContent = recipient;
+      dialog.querySelector("p").textContent = removing ? t("restore_role") + " · " + previousRole :
+        t("admin_rights") + (payload.action === "create" ? " " + t("admin_invite") : "");
+      dialog.querySelector('[value="confirm"]').textContent = t(removing ? "demote" : "approve");
+      dialog.returnValue = "";
+      dialog.onclose = () => {
+        if (dialog.returnValue === "confirm") save({...payload, confirmed:true}, target);
+      };
+      dialog.showModal();
+    }
     async function save(payload, target) {
       for (const b of list.closest("section").querySelectorAll("button")) b.disabled = true;
       try {
         await api("staff", payload);
         if (!list.isConnected) return;
         feedback.classList.remove("error");
-        feedback.textContent = t(({revoke:"revoked",approve:"approved",reject:"declined"})[payload.action] || "staff_saved");
+        feedback.textContent = t(payload.role === "lead" && payload.action === "approve" ? "admin_granted" :
+          ({revoke:"revoked",approve:"approved",reject:"declined",promote:"admin_granted",demote:"admin_removed"})[payload.action] || "staff_saved");
         await loadStaff();
       } catch (error) {
         accountError(error, target);
@@ -744,14 +775,14 @@ async function loadStaff() {
     }
     function review(request) {
       feedback.textContent = "";
-      const available = staff.filter(p => !p.active && (!p.handle || p.expires * 1000 <= Date.now()));
+      const available = staff.filter(p => !p.admin && !p.active && (!p.handle || p.expires * 1000 <= Date.now()));
       editor.hidden = false;
       editor.innerHTML = `<h2>${esc(request.name)} · ${request.handle ? "@" + esc(request.handle) : t("no_username")}</h2>
         <p class="hint">${t("verify_person")}</p>
         <form><label>${t("choose_access")}<select name="target" required>
           ${option("", t("staff_role"))}
           <optgroup label="${t("existing")}">${available.map(p => option(p.id, p.name + " · " + staffRole(p))).join("")}</optgroup>
-          <optgroup label="${t("new_account")}">${option("manager",t("manager"))}${option("viewer",t("viewer"))}</optgroup>
+          <optgroup label="${t("new_account")}">${option("manager",t("manager"))}${option("viewer",t("viewer"))}${option("lead",t("lead"))}</optgroup>
         </select></label>
         <div class="form-actions"><button>${t("approve")}</button><button type="button" class="secondary">${t("cancel")}</button></div>
         <p class="hint" role="status"></p></form>`;
@@ -761,7 +792,10 @@ async function loadStaff() {
         event.preventDefault();
         const value = form.elements.target.value;
         const selection = Number(value) ? {id: Number(value)} : {role: value};
-        save({action:"approve", request:request.request_id, ...selection}, form.querySelector("[role=status]"));
+        const payload = {action:"approve", request:request.request_id, ...selection};
+        const target = form.querySelector("[role=status]");
+        if (value === "lead") confirmAdmin(payload, target, editor.querySelector("h2").textContent);
+        else save(payload, target);
       };
       form.elements.target.focus();
       editor.scrollIntoView({block:"nearest"});
@@ -773,7 +807,7 @@ async function loadStaff() {
         <p class="hint">${t("staff_hint")}</p>
         <form><div class="grid">
         ${field("handle", "text", `required autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="@username" value="${person?.handle ? "@" + esc(person.handle) : ""}"`)}
-        ${person ? "" : select("staff_role", [["manager",t("manager")],["viewer",t("viewer")],...plants.map(p=>[p.id,staffRole(p)])]) + field("staff_name","text",'maxlength="100"')}
+        ${person ? "" : select("staff_role", [["manager",t("manager")],["viewer",t("viewer")],...plants.map(p=>[p.id,staffRole(p)]),["lead",t("lead")]]) + field("staff_name","text",'maxlength="100"')}
         </div>
         <div class="form-actions"><button>${t("save_changes")}</button><button type="button" class="secondary">${t("cancel")}</button></div>
         <p class="hint" role="status"></p></form>`;
@@ -785,8 +819,10 @@ async function loadStaff() {
         event.preventDefault();
         const {handle,staff_role,staff_name} = Object.fromEntries(new FormData(form));
         const id = person?.id || Number(staff_role);
-        save(id ? {action:"assign",id,handle} : {action:"create",role:staff_role,handle,name:staff_name},
-          form.querySelector("[role=status]"));
+        const payload = id ? {action:"assign",id,handle} : {action:"create",role:staff_role,handle,name:staff_name};
+        const target = form.querySelector("[role=status]");
+        if (staff_role === "lead") confirmAdmin(payload, target, [staff_name, handle].filter(Boolean).join(" · "));
+        else save(payload, target);
       };
       form.elements.handle.focus();
       editor.scrollIntoView({block:"nearest"});
@@ -795,11 +831,16 @@ async function loadStaff() {
     add.onclick = () => edit();
     list.querySelectorAll(".staff-row").forEach((row, index) => {
       const person = staff[index];
+      const admin = row.querySelector("[data-admin]");
+      if (admin) admin.onclick = () => {
+        const recipient = person.name + (person.handle ? " · @" + person.handle : "");
+        confirmAdmin({action:person.admin ? "demote" : "promote",id:person.id}, feedback, recipient, staffRole(person));
+      };
       const assign = row.querySelector("[data-assign]");
       if (assign) assign.onclick = () => edit(person);
       const revoke = row.querySelector("[data-revoke]");
       if (revoke) revoke.onclick = () => {
-        if (confirm(`${t("revoke_warning")} ${person.name}?`)) save({action:"revoke",id:person.id},feedback);
+        if (confirm(`${t("revoke_warning")} ${person.name}?`)) save({action:"revoke",id:person.id,confirmed:true},feedback);
       };
     });
   } catch (error) {

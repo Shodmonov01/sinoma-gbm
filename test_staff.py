@@ -158,6 +158,59 @@ class StaffFlow(unittest.TestCase):
         self.assertEqual(self.call(9, "request-access", {"init":signed_identity(9)})["status"], "request_rejected")
         self.assertEqual(self.call(6, "staff")["requests"], [])
 
+    def test_delegate_and_restore(self):
+        self.call(6, "login", {"init":signed_identity(6)})
+        self.call(3, "login", self.credentials(3))
+        credentials = dict(login="plant-login", password="example-password")
+        self.call(3, "profile", credentials, identity=3)
+        self.call(33, "login", credentials)
+        grant = dict(action="promote", id=3, confirmed=True)
+        self.call(3, "staff", grant, 403)
+        self.call(6, "staff", grant | {"confirmed":False}, 400)
+        self.call(6, "staff", grant | {"id":1}, 400)
+        self.call(6, "staff", grant)
+        self.call(3, "state", status=401)
+        self.call(33, "state", status=401)
+        self.call(33, "login", credentials, 403)
+        self.call(3, "login", self.credentials(3))
+        profile = self.call(3, "state")["user"]
+        self.assertEqual(profile["role"], "lead")
+        self.assertIsNone(profile["plant"])
+        self.assertNotIn("login", profile)
+        self.call(3, "clients")
+        self.call(3, "profile", credentials, 403, 3)
+        self.call(3, "staff", grant | {"action":"demote"}, 400)
+        self.call(3, "staff", grant | {"action":"revoke","id":6}, 400)
+        self.call(6, "staff", grant | {"action":"revoke"}, 400)
+        self.call(6, "staff", grant | {"action":"demote"})
+        self.call(3, "state", status=401)
+        self.call(3, "login", credentials)
+        self.assertEqual(self.call(3, "state")["user"]["plant"], 1)
+        self.call(3, "clients", status=403)
+        self.call(3, "staff", grant, 403)
+        self.assertEqual(self.call(6, "state")["user"]["role"], "lead")
+
+    def test_admin_onboarding(self):
+        self.call(6, "login", {"init":signed_identity(6)})
+        grant = dict(action="create", handle="@AnotherAdmin", role="lead", confirmed=True)
+        target = self.call(6, "staff", grant)["id"]
+        self.call(6, "staff", dict(action="assign",id=target,handle="wrong"), 400)
+        self.call(7, "login", {"init":signed_identity(7,handle="AnotherAdmin")})
+        self.assertEqual(self.call(7, "state")["user"]["role"], "lead")
+        self.call(8, "request-access", {"init":signed_identity(8)})
+        req = self.call(7, "staff")["requests"][0]
+        self.call(7, "staff", dict(action="approve",request=req["request_id"],role="lead",confirmed=True))
+        self.call(8, "login", {"init":signed_identity(8)})
+        self.assertEqual(self.call(8, "state")["user"]["role"], "lead")
+        self.call(8, "clients")
+        self.call(8, "staff")
+        pending = self.call(6, "staff", grant | {"handle":"@cancelled"})["id"]
+        self.call(6, "staff", dict(action="revoke",id=pending,confirmed=True))
+        self.call(9, "login", {"init":signed_identity(9,handle="cancelled")}, 403)
+        self.call(6, "staff", dict(action="demote",id=target,confirmed=True))
+        self.call(7, "login", {"init":signed_identity(7)})
+        self.assertEqual(self.call(7, "state")["user"]["role"], "viewer")
+
     def test_order_lifecycle(self):
         for uid in self.ids:
             self.call(uid, "login", self.credentials(uid))

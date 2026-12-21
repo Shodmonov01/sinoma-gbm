@@ -388,7 +388,10 @@ class Handler(BaseHTTPRequestHandler):
             return {"error": "auth"}, 401
         if post:
             db.execute("BEGIN IMMEDIATE")
-        user = db.execute("SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?",
+        user = db.execute("""SELECT users.*, g.user_id IS NOT NULL AS delegated
+                             FROM sessions JOIN users ON users.id=sessions.user_id
+                             LEFT JOIN admin_grants g ON g.user_id=users.id
+                             WHERE token=? AND expires>?""",
                           (digest(token.value), int(time.time()))).fetchone()
         if not user:
             return {"error": "auth"}, 401
@@ -401,6 +404,8 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError, KeyError) as error:
                 reason = "telegram_expired" if str(error) == "telegram_expired" else "auth"
                 return {"error": reason}, 401
+        if user["delegated"]:
+            user = dict(user, role="lead", plant=None)
         role = user["role"]
         if path == "/api/profile" and post and role in ("manager", "plant", "viewer"):
             if not raw:
@@ -408,12 +413,15 @@ class Handler(BaseHTTPRequestHandler):
             return staff_access.set_profile(db, user["id"], data, digest(token.value)), 200
         if path == "/api/staff" and role == "lead":
             if post:
-                return staff_access.manage(db, data), 200
+                return staff_access.manage(db, data, user["id"]), 200
             entries = db.execute("""SELECT u.id, u.name, u.role, u.plant, h.handle, h.expires,
+                                    g.user_id IS NOT NULL AS admin, u.id=? AS self,
                                     u.telegram IS NOT NULL AS active
                                     FROM users u JOIN staff_access a ON u.id=a.user_id
                                     LEFT JOIN telegram_handles h ON h.user_id=u.id
-                                    WHERE u.role IN ('manager','plant','viewer') ORDER BY u.role,u.id""")
+                                    LEFT JOIN admin_grants g ON g.user_id=u.id
+                                    WHERE u.role IN ('manager','plant','viewer')
+                                    ORDER BY (g.user_id IS NOT NULL) DESC,u.role,u.id""", (user["id"],))
             requests = db.execute("""SELECT request_id, name, handle, created FROM access_requests
                                      WHERE rejected_until=0 ORDER BY created""")
             return {"staff": [dict(entry) for entry in entries],
@@ -447,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
                 profile["requests"] = db.execute("SELECT count(*) AS n FROM access_requests WHERE rejected_until=0").fetchone()["n"]
             credentials = db.execute("SELECT login, password_hash IS NOT NULL AS configured FROM staff_access WHERE user_id=?",
                                      (user["id"],)).fetchone()
-            if credentials:
+            if credentials and role != "lead":
                 profile["login"] = credentials["login"] if credentials["configured"] else ""
             staff = staff_entry(db, role, user["name"])
             if staff:
