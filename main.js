@@ -140,10 +140,10 @@ const words = {
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
 let demo = new URLSearchParams(location.search).get("demo") === "1";
-const brand = document.querySelector("header strong");
+const demoLabel = document.querySelector(".demo-label");
 const demoPasswords = new Set(["manager1", "dispatcher", "owner"]);
 const manualLogoutKey = "sinoma-work-signed-out";
-brand.textContent = demo ? "SINOMA GBM · DEMO" : "SINOMA GBM";
+demoLabel.hidden = !demo;
 const language = document.querySelector("#language");
 language.value = localStorage.getItem("language") || "0";
 if (!language.value) language.value = "0";
@@ -272,7 +272,7 @@ function setMode(demoMode) {
   if (demo) url.searchParams.set("demo", "1");
   else url.searchParams.delete("demo");
   history.replaceState(history.state, "", url);
-  brand.textContent = demo ? "SINOMA GBM · DEMO" : "SINOMA GBM";
+  demoLabel.hidden = !demo;
 }
 function fail(error, target = notice) {
   const fieldName = error.status === 400 && words[error.message] ? t(error.message) : "";

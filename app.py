@@ -292,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, value, status=200, cookie=None, mime="application/json"):
         body = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(body)))
@@ -316,6 +316,9 @@ class Handler(BaseHTTPRequestHandler):
                   "/demo.js": ("demo.js", "text/javascript"), "/catalog.json": ("catalog.json", "application/json"),
                   "/clients-excel.js": ("clients-excel.js", "text/javascript"),
                   "/location.js": ("location.js", "text/javascript"),
+                  "/assets/sinoma.jpg": ("assets/sinoma.jpg", "image/jpeg"),
+                  "/assets/gbm.png": ("assets/gbm.png", "image/png"),
+                  "/assets/cnbm.png": ("assets/cnbm.png", "image/png"),
                   "/vendor/leaflet.js": ("vendor/leaflet.js", "text/javascript"),
                   "/vendor/leaflet.css": ("vendor/leaflet.css", "text/css"),
                   "/vendor/xlsx.mini.min.js": ("vendor/xlsx.mini.min.js", "text/javascript"),
