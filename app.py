@@ -15,6 +15,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 from zoneinfo import ZoneInfo
 
+import staff_access
+
 ROOT = Path(__file__).parent
 DB = os.getenv("SINOMA_DB", str(ROOT / "sinoma.db"))
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -22,10 +24,6 @@ ZONE = ZoneInfo(os.getenv("SINOMA_TIMEZONE", "Asia/Tashkent"))
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 SECURE = os.getenv("SINOMA_SECURE_COOKIE", "1") == "1"
 CATALOG = json.loads(Path(os.getenv("SINOMA_CATALOG", ROOT / "catalog.json")).read_text(encoding="utf-8"))
-ROLES = {"manager", "plant", "lead"}
-DEMO_USERS = {"manager1": ("Менеджер 1", "manager", None),
-              "owner": ("Owner", "lead", None),
-              "dispatcher": ("Диспетчер", "plant", 1)}
 
 
 class Postgres:
@@ -46,19 +44,16 @@ class Postgres:
 
 
 @contextmanager
-def connect(demo=False, sqlite_path=None):
+def connect(sqlite_path=None):
     if DATABASE_URL and sqlite_path is None:
         import psycopg
         from psycopg.rows import dict_row
 
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
-            if demo:
-                connection.execute("SET LOCAL search_path TO sinoma_demo")
-            else:
-                connection.execute("SET LOCAL search_path TO public")
+            connection.execute("SET LOCAL search_path TO public")
             yield Postgres(connection)
         return
-    db = sqlite3.connect(sqlite_path or (DB + ".demo.db" if demo else DB), timeout=10)
+    db = sqlite3.connect(sqlite_path or DB, timeout=10)
     db.row_factory = sqlite3.Row
     try:
         with db:
@@ -67,12 +62,8 @@ def connect(demo=False, sqlite_path=None):
         db.close()
 
 
-def initialize(demo=False, sqlite_path=None):
-    if demo and DATABASE_URL and sqlite_path is None:
-        with connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("CREATE SCHEMA IF NOT EXISTS sinoma_demo")
-    with connect(demo, sqlite_path) as db:
+def initialize(sqlite_path=None):
+    with connect(sqlite_path) as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
             role TEXT NOT NULL, plant INTEGER, telegram TEXT UNIQUE);
@@ -89,11 +80,7 @@ def initialize(demo=False, sqlite_path=None):
         CREATE TABLE IF NOT EXISTS order_requests(manager INTEGER NOT NULL, request_id TEXT NOT NULL,
             number TEXT NOT NULL, PRIMARY KEY (manager, request_id));
         """)
-        if demo:
-            db.execute(
-                "INSERT INTO customers VALUES (?,?,?) ON CONFLICT(inn) DO NOTHING",
-                ("990000001", "Демо · Стройпроект",
-                 json.dumps(["Учебный объект А", "Учебный объект Б"], ensure_ascii=False)))
+        db.executescript(staff_access.SCHEMA)
 
 
 def digest(value):
@@ -109,7 +96,10 @@ def telegram_user(raw):
         raise ValueError("auth")
     if not -30 <= time.time() - int(fields["auth_date"]) <= 600:
         raise ValueError("telegram_expired")
-    return str(json.loads(fields["user"])["id"])
+    identity = json.loads(fields["user"])["id"]
+    if type(identity) is not int or identity <= 0:
+        raise ValueError("auth")
+    return str(identity)
 
 
 def required(data, key):
@@ -138,12 +128,19 @@ def staff_entry(db, role, name):
                       (role, name.strip().lower())).fetchone()
 
 
-def order(db, user, data):
+def order(db, user, data, editing=False):
     request_id = data.get("request_id")
     if request_id is not None and (not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f-]{36}", request_id)):
         raise ValueError("request_id")
-    db.execute("BEGIN IMMEDIATE")
-    if request_id:
+    if editing:
+        number = required(data, "number")
+        current = db.execute("SELECT * FROM orders WHERE number=? AND manager=? AND status='pending'",
+                             (number, user["id"])).fetchone()
+        if not current or data.get("version") != digest(current["data"]):
+            raise ValueError("order_locked")
+        if int(data["plant"]) != current["plant"] or data["request_date"] != json.loads(current["data"])["request_date"]:
+            raise ValueError("plant")
+    if request_id and not editing:
         saved = db.execute("SELECT number FROM order_requests WHERE manager=? AND request_id=?",
                            (user["id"], request_id)).fetchone()
         if saved:
@@ -238,6 +235,13 @@ def order(db, user, data):
         db.execute("INSERT INTO customers VALUES (?,?,?)",
                    (inn, data["company"], json.dumps([project], ensure_ascii=False)))
     data.update(inn=inn, project=project)
+    if editing:
+        changed = db.execute("""UPDATE orders SET delivery=?, volume=?, data=?
+                                WHERE number=? AND manager=? AND status='pending'""",
+                             (delivery.isoformat(), volume, json.dumps(data, ensure_ascii=False), number, user["id"]))
+        if not changed.rowcount:
+            raise ValueError("order_locked")
+        return {"number": number}
     prefix = f"F{plant:02d}-{request_date:%y-%m-%d}-"
     legacy_suffix = f"-{request_date:%y-%m-%d}-{plant}"
     previous = db.execute("SELECT number FROM orders WHERE plant=? AND (number LIKE ? OR number LIKE ?)",
@@ -275,7 +279,6 @@ def import_client_rows(db, rows):
         if project:
             company["projects"][project] = None
 
-    db.execute("BEGIN IMMEDIATE")
     existing = {customer["inn"]: customer["projects"] for customer in list_customers(db)}
     project_count = 0
     for inn, company in companies.items():
@@ -309,9 +312,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self, post):
         path = urlsplit(self.path).path
-        demo = path.startswith("/api/demo-")
-        if demo:
-            path = "/api/" + path.removeprefix("/api/demo-")
+        if path.startswith("/api/demo-"):
+            return self.reply({"error": "access"}, 404)
         static = {"/": ("index.html", "text/html"), "/main.js": ("main.js", "text/javascript"),
                   "/demo.js": ("demo.js", "text/javascript"), "/catalog.json": ("catalog.json", "application/json"),
                   "/clients-excel.js": ("clients-excel.js", "text/javascript"),
@@ -336,61 +338,32 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size)) if post else {}
             if not isinstance(data, dict):
                 raise ValueError("data")
-            with connect(demo) as db:
-                result = self.api(db, path, post, data, demo)
+            with connect() as db:
+                result = self.api(db, path, post, data)
             self.reply(*result)
         except (ValueError, TypeError, KeyError, OverflowError) as error:
             self.reply({"error": str(error)}, 400)
 
-    def api(self, db, path, post, data, demo=False):
-        cookie_name = "demo_session" if demo else "session"
-        if post and path == "/api/login" and demo:
-            entry = DEMO_USERS.get(required(data, "invite").lower())
-            if not entry:
-                return {"error": "auth"}, 403
-            name, role, plant = entry
-            db.execute("BEGIN IMMEDIATE")
-            user = db.execute("SELECT id FROM users WHERE role=?", (role,)).fetchone()
-            if not user:
-                user = db.execute("INSERT INTO users(name,role,plant) VALUES (?,?,?) RETURNING id", entry).fetchone()
-        elif post and path == "/api/login":
-            raw = data.get("init", "")
-            code = data.get("invite", "")
-            if not isinstance(raw, str) or not isinstance(code, str) or len(code) > 500:
-                return {"error": "invite_invalid"}, 400
-            code = code.strip()
-            db.execute("BEGIN IMMEDIATE")
-            if code:
-                invite = digest(code)
-                user = db.execute(
-                    "SELECT users.* FROM invites JOIN users ON users.id=invites.user_id WHERE token=?",
-                    (invite,)).fetchone()
-                if not user:
-                    return {"error": "invite_invalid"}, 403
-            else:
-                user = None
-            if not user or user["role"] != "plant":
-                if not raw:
-                    return {"error": "telegram_required"}, 403
-                try:
-                    identity = telegram_user(raw)
-                except (ValueError, KeyError, TypeError) as error:
-                    reason = "telegram_expired" if str(error) == "telegram_expired" else "telegram_invalid"
-                    return {"error": reason}, 401
-                linked = db.execute("SELECT * FROM users WHERE telegram=?", (identity,)).fetchone()
-                if not code:
-                    if not linked:
-                        return {"error": "invite_required"}, 403
-                    user = linked
-                else:
-                    if linked or user["telegram"]:
-                        return {"error": "telegram_linked"}, 403
-                    db.execute("UPDATE users SET telegram=? WHERE id=?", (identity, user["id"]))
-            if code:
-                db.execute("DELETE FROM invites WHERE token=?", (invite,))
+    def api(self, db, path, post, data):
+        cookie_name = "session"
         if post and path == "/api/login":
+            raw = data.get("init", "")
+            if not isinstance(raw, str):
+                return {"error": "telegram_invalid"}, 401
+            try:
+                identity = telegram_user(raw) if raw else None
+            except (ValueError, KeyError, TypeError) as error:
+                reason = "telegram_expired" if str(error) == "telegram_expired" else "telegram_invalid"
+                return {"error": reason}, 401
+            db.execute("BEGIN IMMEDIATE")
+            user, error, status = staff_access.authenticate(db, identity, data)
+            if error:
+                return {"error": error}, status
             session = secrets.token_urlsafe(32)
-            max_age = 86400 if demo else 90 * 86400
+            max_age = 12 * 3600
+            previous = SimpleCookie(self.headers.get("Cookie", "")).get(cookie_name)
+            if previous:
+                db.execute("DELETE FROM sessions WHERE token=?", (digest(previous.value),))
             db.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))
             db.execute("INSERT INTO sessions VALUES (?,?,?)", (digest(session), user["id"], int(time.time()) + max_age))
             cookie = f"{cookie_name}={session}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax"
@@ -402,21 +375,42 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM sessions WHERE token=?", (digest(token.value),))
             clear_cookie = f"{cookie_name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
             return {"ok": True}, 200, clear_cookie + ("; Secure" if SECURE else "")
+        if not token:
+            return {"error": "auth"}, 401
+        if post:
+            db.execute("BEGIN IMMEDIATE")
         user = db.execute("SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?",
-                          (digest(token.value), int(time.time()))).fetchone() if token else None
+                          (digest(token.value), int(time.time()))).fetchone()
         if not user:
             return {"error": "auth"}, 401
+        # Telegram WebViews can reuse a cookie jar after switching Telegram accounts.
+        raw = self.headers.get("X-Telegram-Init")
+        if raw:
+            try:
+                if telegram_user(raw) != user["telegram"]:
+                    return {"error": "auth"}, 401
+            except (ValueError, TypeError, KeyError):
+                return {"error": "auth"}, 401
         role = user["role"]
-        if path == "/api/clients" and role == "lead" and not demo:
+        if path == "/api/staff" and role == "lead":
+            if post:
+                code, expires = staff_access.issue_code(db, int(data["id"]))
+                return {"code": code, "expires": expires}, 200
+            entries = db.execute("""SELECT users.id, users.name, users.role, a.login, a.expires,
+                                    users.telegram IS NOT NULL AS active
+                                    FROM staff_access a JOIN users ON users.id=a.user_id
+                                    ORDER BY users.role, users.id""")
+            return {"staff": [dict(entry) for entry in entries]}, 200
+        if path == "/api/clients" and role == "lead":
             if post:
                 return import_client_rows(db, data.get("rows")), 200
             return {"companies": list_customers(db)}, 200
         if not post and path == "/api/state":
             where, args = {"manager": ("WHERE manager=?", (user["id"],)),
-                           "plant": ("", ()) if demo else ("WHERE plant=?", (user["plant"],)),
-                           "lead": ("", ())}[role]
+                           "plant": ("WHERE plant=?", (user["plant"],)),
+                           "lead": ("", ()), "viewer": ("", ())}[role]
             rows = db.execute(f"SELECT * FROM orders {where} ORDER BY delivery DESC, number DESC", args)
-            orders = [dict(row, data=json.loads(row["data"])) for row in rows]
+            orders = [dict(row, data=json.loads(row["data"]), version=digest(row["data"])) for row in rows]
             today = datetime.now(ZONE).date()
             days = [(today + timedelta(days=i)).isoformat() for i in range(1, 6)]
             dashboard = {"days": {d: 0 for d in days}, "tomorrow": {}}
@@ -439,14 +433,17 @@ class Handler(BaseHTTPRequestHandler):
                         dashboard=dashboard, today=today.isoformat(), catalog=catalog), 200
         if post and path == "/api/orders" and role == "manager":
             return order(db, user, data), 201
+        if post and path == "/api/edit" and role == "manager":
+            return order(db, user, data, editing=True), 200
         if post and path == "/api/status" and role == "plant":
             if data.get("status") not in ("accepted", "rejected"):
                 raise ValueError("status")
-            query = "UPDATE orders SET status=? WHERE number=? AND status='pending'"
-            params = (data["status"], data["number"])
-            if not demo:
-                query += " AND plant=?"
-                params += (user["plant"],)
+            current = db.execute("SELECT data FROM orders WHERE number=? AND plant=?",
+                                 (data["number"], user["plant"])).fetchone()
+            if not current or data.get("version") != digest(current["data"]):
+                return {"error": "status"}, 409
+            query = "UPDATE orders SET status=? WHERE number=? AND status='pending' AND plant=?"
+            params = (data["status"], data["number"], user["plant"])
             changed = db.execute(query, params).rowcount
             return ({"ok": True}, 200) if changed else ({"error": "status"}, 409)
         return {"error": "access"}, 403
@@ -458,8 +455,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=3000)
     parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--invite", nargs=2, metavar=("ROLE", "NAME"))
-    parser.add_argument("--plant", type=int, choices=(1, 2))
     parser.add_argument("--list-staff", action="store_true")
     args = parser.parse_args()
     initialize()
@@ -467,28 +462,5 @@ if __name__ == "__main__":
         with connect() as db:
             for person in db.execute("SELECT role, name, name_zh FROM staff_directory ORDER BY role, name"):
                 print(person["role"], person["name"], person["name_zh"], sep="\t")
-    elif args.invite:
-        role, name = args.invite
-        if role not in ROLES or (role == "plant") != bool(args.plant):
-            parser.error("roles: manager, lead, plant (requires --plant)")
-        code = secrets.token_urlsafe(24)
-        with connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            staff = staff_entry(db, role, name)
-            name = staff["name"] if staff else name.strip()
-            if role == "plant":
-                existing = db.execute("SELECT id, telegram FROM users WHERE plant=? AND role='plant'", (args.plant,)).fetchone()
-            else:
-                existing = db.execute(
-                    "SELECT id, telegram FROM users WHERE role=? AND LOWER(TRIM(name))=? "
-                    "ORDER BY CASE WHEN telegram IS NULL THEN 1 ELSE 0 END, id LIMIT 1", (role, name.lower())).fetchone()
-            if existing and existing["telegram"]:
-                parser.error("This employee already has a linked Telegram account")
-            user_id = existing["id"] if existing else db.execute(
-                "INSERT INTO users(name,role,plant) VALUES (?,?,?) RETURNING id", (name, role, args.plant)).fetchone()["id"]
-            db.execute("DELETE FROM invites WHERE user_id=?", (user_id,))
-            db.execute("INSERT INTO invites VALUES (?,?)", (digest(code), user_id))
-        print(code)
     else:
-        initialize(demo=True)
         ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

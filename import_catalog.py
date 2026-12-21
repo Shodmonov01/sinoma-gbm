@@ -59,14 +59,14 @@ def parse_directories(book):
         name = " ".join(str(name).split())
         lower = name.lower()
         if lower.startswith("список"):
-            role = "plant" if "диспетчер" in lower else "lead" if "просмотр" in lower else "manager"
+            role = "plant" if "диспетчер" in lower else "viewer" if "просмотр" in lower else "manager"
             continue
         if role and not lower.startswith("фио"):
             staff[(role, lower)] = {"role": role, "name_key": lower,
                                     "name": name, "name_zh": str(name_zh or "").strip()}
     if not all(products[key] for key in ("grade", "special", "additive", "boom")):
         raise ValueError("Workbook contains an empty directory")
-    if not all(any(person["role"] == role for person in staff.values()) for role in ("manager", "plant", "lead")):
+    if not all(any(person["role"] == role for person in staff.values()) for role in ("manager", "plant", "viewer")):
         raise ValueError("Workbook is missing a staff section")
     return products, list(staff.values())
 
@@ -161,5 +161,5 @@ if __name__ == "__main__":
     if not args.clients_only:
         counts.update({key: len(products[key]) for key in ("grade", "special", "additive", "boom")})
         counts["staff"] = {role: sum(person["role"] == role for person in staff)
-                           for role in ("manager", "lead", "plant")}
+                           for role in ("manager", "viewer", "plant")}
     print(counts)
