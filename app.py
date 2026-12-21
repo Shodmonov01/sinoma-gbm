@@ -96,10 +96,12 @@ def telegram_user(raw):
         raise ValueError("auth")
     if not -30 <= time.time() - int(fields["auth_date"]) <= 600:
         raise ValueError("telegram_expired")
-    identity = json.loads(fields["user"])["id"]
+    user = json.loads(fields["user"])
+    identity = user["id"]
     if type(identity) is not int or identity <= 0:
         raise ValueError("auth")
-    return str(identity)
+    name = " ".join(str(user.get(k, "")) for k in ("first_name", "last_name")).strip()
+    return str(identity), user.get("username"), int(fields["auth_date"]), name[:100] or user.get("username") or "Telegram"
 
 
 def required(data, key):
@@ -346,17 +348,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def api(self, db, path, post, data):
         cookie_name = "session"
-        if post and path == "/api/login":
+        if post and path in ("/api/login", "/api/request-access"):
             raw = data.get("init", "")
             if not isinstance(raw, str):
                 return {"error": "telegram_invalid"}, 401
             try:
-                identity = telegram_user(raw) if raw else None
+                telegram = telegram_user(raw) if raw else None
             except (ValueError, KeyError, TypeError) as error:
                 reason = "telegram_expired" if str(error) == "telegram_expired" else "telegram_invalid"
                 return {"error": reason}, 401
             db.execute("BEGIN IMMEDIATE")
-            user, error, status = staff_access.authenticate(db, identity, data)
+            if path == "/api/request-access":
+                if not telegram:
+                    return {"error": "telegram_required"}, 403
+                return staff_access.request_access(db, telegram[0], telegram[1], telegram[3]), 200
+            if telegram:
+                user, error, status = staff_access.telegram_login(db, *telegram[:3])
+            else:
+                user, error, status = staff_access.browser_login(db, data)
             if error:
                 return {"error": error}, status
             session = secrets.token_urlsafe(32)
@@ -387,20 +396,28 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.headers.get("X-Telegram-Init")
         if raw:
             try:
-                if telegram_user(raw) != user["telegram"]:
+                if telegram_user(raw)[0] != user["telegram"]:
                     return {"error": "auth"}, 401
-            except (ValueError, TypeError, KeyError):
-                return {"error": "auth"}, 401
+            except (ValueError, TypeError, KeyError) as error:
+                reason = "telegram_expired" if str(error) == "telegram_expired" else "auth"
+                return {"error": reason}, 401
         role = user["role"]
+        if path == "/api/profile" and post and role in ("manager", "plant", "viewer"):
+            if not raw:
+                return {"error": "telegram_required"}, 403
+            return staff_access.set_profile(db, user["id"], data, digest(token.value)), 200
         if path == "/api/staff" and role == "lead":
             if post:
-                code, expires = staff_access.issue_code(db, int(data["id"]))
-                return {"code": code, "expires": expires}, 200
-            entries = db.execute("""SELECT users.id, users.name, users.role, a.login, a.expires,
-                                    users.telegram IS NOT NULL AS active
-                                    FROM staff_access a JOIN users ON users.id=a.user_id
-                                    ORDER BY users.role, users.id""")
-            return {"staff": [dict(entry) for entry in entries]}, 200
+                return staff_access.manage(db, data), 200
+            entries = db.execute("""SELECT u.id, u.name, u.role, u.plant, h.handle, h.expires,
+                                    u.telegram IS NOT NULL AS active
+                                    FROM users u JOIN staff_access a ON u.id=a.user_id
+                                    LEFT JOIN telegram_handles h ON h.user_id=u.id
+                                    WHERE u.role IN ('manager','plant','viewer') ORDER BY u.role,u.id""")
+            requests = db.execute("""SELECT request_id, name, handle, created FROM access_requests
+                                     WHERE rejected_until=0 ORDER BY created""")
+            return {"staff": [dict(entry) for entry in entries],
+                    "requests": [dict(entry) for entry in requests]}, 200
         if path == "/api/clients" and role == "lead":
             if post:
                 return import_client_rows(db, data.get("rows")), 200
@@ -426,6 +443,12 @@ class Handler(BaseHTTPRequestHandler):
                 catalog = product_catalog
                 catalog["companies"] = list_customers(db)
             profile = {k: user[k] for k in ("role", "plant", "name")}
+            if role == "lead":
+                profile["requests"] = db.execute("SELECT count(*) AS n FROM access_requests WHERE rejected_until=0").fetchone()["n"]
+            credentials = db.execute("SELECT login, password_hash IS NOT NULL AS configured FROM staff_access WHERE user_id=?",
+                                     (user["id"],)).fetchone()
+            if credentials:
+                profile["login"] = credentials["login"] if credentials["configured"] else ""
             staff = staff_entry(db, role, user["name"])
             if staff:
                 profile.update(name=staff["name"], name_zh=staff["name_zh"])
