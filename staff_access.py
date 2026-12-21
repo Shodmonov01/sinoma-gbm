@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS telegram_handles(
     assigned_at INTEGER NOT NULL,
     expires INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS admin_grants(
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+    granted_by INTEGER NOT NULL REFERENCES users(id),
+    granted_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS access_requests(
     telegram TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
     handle TEXT, created INTEGER NOT NULL, rejected_until INTEGER NOT NULL DEFAULT 0
@@ -85,7 +90,14 @@ def new_user(db, name, role):
     return user_id
 
 
-def decide(db, data):
+def grant_admin(db, user_id, actor_id):
+    # Preserve the underlying position (including a dispatcher's plant) for demotion.
+    db.execute("INSERT INTO admin_grants(user_id,granted_by,granted_at) VALUES(?,?,?)",
+               (user_id, actor_id, int(time.time())))
+    db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+
+def decide(db, data, actor_id):
     request_id = data.get("request")
     if not isinstance(request_id, str):
         raise ValueError("request_closed")
@@ -107,12 +119,16 @@ def decide(db, data):
         row = db.execute("""SELECT u.id FROM users u JOIN staff_access a ON a.user_id=u.id
                             LEFT JOIN telegram_handles h ON h.user_id=u.id
                             WHERE u.id=? AND u.telegram IS NULL AND u.role IN ('manager','viewer','plant')
+                            AND NOT EXISTS (SELECT 1 FROM admin_grants g WHERE g.user_id=u.id)
                             AND (h.handle IS NULL OR h.expires<=?)""", (user_id, int(time.time()))).fetchone()
         if not row:
             raise ValueError("telegram_linked")
         db.execute("DELETE FROM telegram_handles WHERE user_id=?", (user_id,))
     else:
-        user_id = new_user(db, data.get("name") or request["name"], data.get("role"))
+        role = data.get("role")
+        user_id = new_user(db, request["name"], "viewer" if role == "lead" else role)
+        if role == "lead":
+            grant_admin(db, user_id, actor_id)
     if request["handle"]:
         assign_handle(db, user_id, request["handle"], ttl=0)
     db.execute("UPDATE users SET telegram=? WHERE id=?", (identity, user_id))
@@ -121,28 +137,48 @@ def decide(db, data):
     return {"id": user_id}
 
 
-def manage(db, data):
+def manage(db, data, actor_id):
     action = data.get("action")
+    if (data.get("role") == "lead" or action in ("promote", "demote")) and data.get("confirmed") is not True:
+        raise ValueError("admin_confirm")
     if action in ("approve", "reject"):
-        return decide(db, data)
+        return decide(db, data, actor_id)
     if action == "create":
         handle = normalize_handle(data.get("handle"))
-        user_id = new_user(db, data.get("name") or "@" + handle, data.get("role"))
-        assign_handle(db, user_id, handle)
+        role = data.get("role")
+        user_id = new_user(db, data.get("name") or "@" + handle, "viewer" if role == "lead" else role)
+        if role == "lead":
+            grant_admin(db, user_id, actor_id)
+        assign_handle(db, user_id, handle, ttl=86400 if role == "lead" else INVITE_TTL)
         return {"id": user_id}
     user_id = data.get("id")
-    if type(user_id) is not int:
+    if type(user_id) is not int or user_id == actor_id:
         raise ValueError("access")
-    user = db.execute("""SELECT u.* FROM users u JOIN staff_access a ON a.user_id=u.id
+    user = db.execute("""SELECT u.*, g.user_id AS delegated FROM users u JOIN staff_access a ON a.user_id=u.id
+                         LEFT JOIN admin_grants g ON g.user_id=u.id
                          WHERE u.id=? AND u.role IN ('manager','plant','viewer')""", (user_id,)).fetchone()
     if not user:
         raise ValueError("access")
-    if action == "assign":
+    if action == "promote":
+        if not user["telegram"] or user["delegated"]:
+            raise ValueError("staff_changed")
+        grant_admin(db, user_id, actor_id)
+    elif action == "demote":
+        if not user["delegated"] or not user["telegram"]:
+            raise ValueError("staff_changed")
+        db.execute("DELETE FROM admin_grants WHERE user_id=?", (user_id,))
+        db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    elif action == "assign":
+        if user["delegated"]:
+            raise ValueError("staff_changed")
         if user["telegram"]:
             raise ValueError("telegram_linked")
         assign_handle(db, user_id, data.get("handle"))
         db.execute("UPDATE staff_access SET activation_hash=NULL, expires=0 WHERE user_id=?", (user_id,))
     elif action == "revoke":
+        if user["delegated"] and (user["telegram"] or data.get("confirmed") is not True):
+            raise ValueError("staff_changed")
+        db.execute("DELETE FROM admin_grants WHERE user_id=?", (user_id,))
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         db.execute("DELETE FROM telegram_handles WHERE user_id=?", (user_id,))
         db.execute("UPDATE users SET telegram=NULL WHERE id=?", (user_id,))
@@ -209,6 +245,7 @@ def browser_login(db, data):
     row = db.execute("""SELECT users.*, a.password_hash, a.failures, a.retry_at
                         FROM staff_access a JOIN users ON users.id=a.user_id
                         WHERE LOWER(a.login)=? AND users.telegram IS NOT NULL
+                        AND NOT EXISTS (SELECT 1 FROM admin_grants g WHERE g.user_id=users.id)
                         AND users.role IN ('manager','plant','viewer')""", (login.strip().lower(),)).fetchone()
     if not row or not row["password_hash"]:
         return invalid
