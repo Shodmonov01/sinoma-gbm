@@ -1,8 +1,38 @@
-import {demoApi} from "./demo.js";
+import {demoApi} from "./demo.js?v=workflow1";
 import {downloadClients, readClients} from "./clients-excel.js";
 import {bindLocation, coordinates, yandexFrame, yandexMapUrls} from "./location.js";
 
 const words = {
+  manager_role: ["Менеджер", "Менежер", "经理"],
+  permissions: ["Роль и права", "Вазифа ва ҳуқуқлар", "角色与权限"],
+  defaults: ["Вернуть права роли", "Вазифа ҳуқуқларини тиклаш", "恢复角色默认权限"],
+  own: ["Видеть свои заявки", "Ўз буюртмаларини кўриш", "查看本人订单"],
+  others: ["Видеть заявки коллег", "Бошқа буюртмаларни кўриш", "查看他人订单"],
+  statistics: ["Сводка по обоим заводам", "Иккала завод бўйича жамланма", "两厂汇总"],
+  history: ["История изменений", "Ўзгаришлар тарихи", "变更记录"],
+  edit_own: ["Изменять свои заявки", "Ўз буюртмаларини таҳрирлаш", "编辑本人订单"],
+  edit_others: ["Изменять заявки коллег", "Бошқа буюртмаларни таҳрирлаш", "编辑他人订单"],
+  edit_accepted: ["Изменять также принятые", "Қабул қилинганларни ҳам таҳрирлаш", "允许编辑已接受订单"],
+  reopen: ["Вернуть в обработку", "Қайта кўриб чиқишга қайтариш", "退回处理中"],
+  cancelled: ["Отменено", "Бекор қилинди", "已取消"],
+  void_order: ["Отменить заявку", "Буюртмани бекор қилиш", "取消订单"],
+  comment: ["Комментарий к решению", "Қарорга изоҳ", "处理意见"],
+  edit_client: ["Изменять данные клиента", "Мижоз маълумотларини таҳрирлаш", "编辑客户资料"],
+  review_group: ["Решения по заявкам", "Буюртмалар бўйича қарорлар", "订单审批"],
+  visible_group: ["Просмотр и создание по заводам", "Заводлар бўйича кўриш ва яратиш", "各厂查看与创建"],
+  review_scope: ["Рассмотрение по заводам", "Заводлар бўйича кўриб чиқиш", "各厂审批"],
+  all_orders: ["Все заявки", "Барча буюртмалар", "全部订单"],
+  mine: ["Мои заявки", "Менинг буюртмаларим", "我的订单"],
+  today_label: ["Сегодня", "Бугун", "今天"],
+  next_day: ["Завтра", "Эртага", "明天"],
+  five: ["5 дней", "5 кун", "五天"],
+  date_choice: ["Дата", "Сана", "日期"],
+  total: ["Всего", "Жами", "合计"],
+  plants_summary: ["Объёмы по заводам", "Заводлар бўйича ҳажмлар", "各厂方量"],
+  synced: ["Обновлено", "Янгиланди", "已更新"],
+  offline: ["Нет связи. Повторяем обновление…", "Алоқа йўқ. Қайта уринилмоқда…", "连接中断，正在重试…"],
+  scoped: ["В сводке оба завода. В списке только доступные вам заявки.", "Жамланмада иккала завод, рўйхатда фақат сизга очиқ буюртмалар.", "汇总包含两厂，列表仅显示可查看的订单。"],
+  optional_note: ["Комментарий (необязательно)", "Изоҳ (ихтиёрий)", "备注（选填）"],
   interface_language: ["Язык интерфейса", "Интерфейс тили", "界面语言"],
   workspace: ["Рабочая область", "Иш майдони", "工作区"],
   journal: ["Журнал заявок", "Буюртмалар журнали", "订单日志"],
@@ -197,7 +227,7 @@ const words = {
   excel_size: ["Файл слишком большой. Загрузите файл до 4 МБ или разделите список.", "Файл жуда катта. 4 МБ гача файл юкланг ёки рўйхатни бўлинг.", "文件过大。请上传不超过 4 MB 的文件，或拆分列表。"],
   excel_rows: ["Разделите файл на части до 10 000 строк с данными.", "Файлни ҳар бирида 10 000 тагача маълумот қатори бўлган қисмларга бўлинг.", "请拆分文件，每份最多包含 10,000 条数据。"],
   excel_data: ["Проверьте данные листа. ИНН должен содержать 9 или 14 цифр.", "Варақдаги маълумотларни текширинг. СТИР 9 ёки 14 рақамдан иборат бўлиши керак.", "请检查工作表数据。税号必须为 9 位或 14 位数字。"],
-  excel_session: ["Войдите снова под ролью руководителя.", "Раҳбар сифатида қайта киринг.", "请重新以主管身份登录。"],
+  excel_session: ["Проверьте доступ к базе клиентов.", "Мижозлар базасига кириш ҳуқуқини текширинг.", "请检查客户库权限。"],
 };
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
@@ -234,7 +264,7 @@ const profileName = user => language.value === "2" && user.name_zh ? user.name_z
 
 function orderFieldLabel(key, value, data) {
   if (key === "manager") return profileName({name: value, name_zh: data.manager_zh});
-  if (key === "special") return value.map(item => productLabel(key, item)).join(", ");
+  if (Array.isArray(value)) return value.map(item => productLabel(key, item)).join(", ");
   if (key === "grade" || key === "additive") return productLabel(key, value);
   return t(value);
 }
@@ -290,7 +320,7 @@ function telegramText(row) {
     line("联系人 / Контакт", [d.contact, d.phone].filter(Boolean).join(" ")),
     ...["pour_location", "grade", "slump"].map(labeled),
     line("特殊等级 / Специальные марки", d.special?.join(", ")),
-    line("外加剂 / Хим. добавка", d.additive),
+    line("外加剂 / Хим. добавка", [d.additive].flat().filter(Boolean).join(", ")),
     line("浇筑方式 / Метод заливки", d.method === "pump" ? "泵送 / Автобетононасос" : d.method === "manual" ? "人工 / Ручная" : ""),
     d.method === "pump" && line("泵车 / Насос", [d.boom, d.pump_provider === "plant" ? "工厂 / Завод" : "客户 / Клиент", d.pump_time].filter(Boolean).join(" · ")),
     line("计划方量 / Объём", `${row.volume} м³`),
@@ -353,6 +383,7 @@ async function load(auto = false, preserve = false) {
     if (request !== stateRequest) return;
     if (!state && result.user.login === "" && init() && !demo) workspaceView = "profile";
     state = result;
+    lastSync = new Date();
     if (authNotice) showAuthNotice();
     render(preserve);
   } catch (error) {
@@ -452,15 +483,23 @@ function render(preserve = false) {
   const addingClient = !document.querySelector("#manual-company")?.hidden;
   const opened = new Set(Array.from(app.querySelectorAll("details[data-order][open]"), detail => detail.dataset.order));
   const {user, orders, dashboard} = state;
-  const plants = user.plant && !demo ? [user.plant] : [1, 2];
+  const plants = [1, 2].filter(p => can("see" + p));
   const locale = locales[Number(language.value)];
-  const manager = user.role === "manager";
+  const manager = can("create") && plants.length > 0;
+  const clients = can("import_clients") || can("export_clients") || can("edit_client");
+  if (editingOrder && !orders.some(row => row.number === editingOrder.number && row.actions.includes("edit"))) {
+    editingOrder = pendingOrderId = undefined;
+    draft.length = 0;
+    workspaceView = "journal";
+    notice.textContent = t("status_changed");
+  }
+  const hasForm = manager || editingOrder;
   const lead = user.role === "lead";
   const nav = (view, key) => `<button type="button" class="nav-item" data-view="${view}">${t(key)}${view === "staff" ? `<span id="request-count">${user.requests ? " · " + user.requests : ""}</span>` : ""}</button>`;
   app.innerHTML = `<div class="workspace">
     <aside class="workspace-sidebar">
       <nav class="workspace-nav" aria-label="${t("workspace")}">
-        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${lead ? nav("clients", "client_database") : ""}${lead && !demo ? nav("staff", "staff") : ""}${!demo && !lead ? nav("profile", "profile") : ""}
+        ${nav("journal", "journal")}${manager ? nav("create", "create") : ""}${clients ? nav("clients", "client_database") : ""}${lead && !demo ? nav("staff", "staff") : ""}${!demo && !lead ? nav("profile", "profile") : ""}
       </nav>
       <div class="workspace-account">
         <div class="account-name"><span aria-hidden="true">${esc(profileName(user).trim().charAt(0).toUpperCase())}</span><strong>${esc(profileName(user))}</strong></div>
@@ -468,16 +507,23 @@ function render(preserve = false) {
       </div>
     </aside>
     <div class="workspace-content">
+    <dialog id="decision-dialog" class="decision">
+      <form method="dialog">
+        <h2></h2><p class="hint"></p>
+        <label ${can("comment") ? "" : "hidden"}>${t("optional_note")}<textarea name="comment" maxlength="500" rows="3"></textarea></label>
+        <div class="form-actions"><button class="secondary" value="cancel" autofocus>${t("cancel")}</button><button value="confirm"></button></div>
+      </form>
+    </dialog>
     <div id="journal-view">
-    <div class="page-heading"><div><h1 tabindex="-1">${t("journal")}</h1><p>${t("overview_hint")}</p></div>
+    <div class="page-heading"><div><h1 tabindex="-1">${t("journal")}</h1><p>${t("overview_hint")} · <span id="sync-time"></span></p></div>
       ${manager ? `<button type="button" class="primary-action" data-view="create"><span aria-hidden="true">+</span> ${t("create")}</button>` : ""}</div>
     ${dashboardMarkup(dashboard, plants, locale)}
     <section class="journal" aria-labelledby="journal-title">
     <div class="panel-heading"><h2 id="journal-title">${t("order_list")}</h2><span id="order-count" class="record-count" aria-live="polite"></span></div>
-    <form id="order-filters"><div class="filter-main">
+    <form id="order-filters">${can("own") && can("others") ? `<div class="period scope"><button type="button" class="secondary" data-scope="">${t("all_orders")}</button><button type="button" class="secondary" data-scope="mine">${t("mine")}</button></div>` : ""}<input type="hidden" name="scope" value=""><div class="filter-main">
       <label class="search-label">${t("order_search")}<input name="find_orders" type="search" placeholder="${esc(t("search_placeholder"))}"></label>
       ${select("plant", plants.map(plant => [plant, `${t("plant")} №${plant}`]), "", "all_plants")}
-      ${select("status", ["pending", "accepted", "rejected"], "", "all_statuses")}
+      ${select("status", ["pending", "accepted", "rejected", "cancelled"], "", "all_statuses")}
     </div><details id="advanced-filters"${filtersExpanded ? " open" : ""}><summary>${t("filter_options")}</summary><div class="grid">
       ${select("grade", [...new Set(orders.map(row => row.data.grade).filter(Boolean))].sort()
         .map(value => [value, productLabel("grade", value)]), "")}
@@ -487,22 +533,29 @@ function render(preserve = false) {
     <div class="order-list">
     ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || row.number)}</span><span class="order-meta">${esc([row.data.project, row.data.company && row.number].filter(Boolean).join(" · "))}</span></span><span class="order-delivery"><strong>${esc(row.volume.toLocaleString(locale))} m³</strong><span class="order-meta">${esc(row.delivery || "—")} · ${t("plant")} №${esc(row.plant)}</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span><i class="chevron" aria-hidden="true"></i></summary>
       <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(orderFieldLabel(k, v, row.data))}</dd></div>`).join("")}</dl>
-      ${orderMapMarkup(row)}
+      ${historyMarkup(row)}${orderMapMarkup(row)}
       <textarea rows="5" readonly hidden aria-label="${t("telegram")}">${esc(telegramText(row))}</textarea>
       <p><button type="button" data-copy>${t("copy_telegram")}</button></p>
       </details>
-      ${user.role === "plant" && row.status === "pending" ? `<div class="order-actions"><button type="button" data-number="${esc(row.number)}" data-version="${esc(row.version)}" data-status="accepted">${t("accept")}</button><button type="button" data-number="${esc(row.number)}" data-version="${esc(row.version)}" data-status="rejected">${t("reject")}</button></div><p class="hint" data-order-feedback role="status"></p>` : ""}
-      ${manager && (demo || row.status === "pending") ? `<div class="order-actions"><button type="button" class="secondary" data-edit="${esc(row.number)}">${t("edit")}</button></div>` : ""}
+      ${actionsMarkup(row)}
     </article>`).join("") : `<div class="empty"><strong>${t("empty")}</strong><p>${t(manager ? "empty_manager" : "empty_other")}</p></div>`}
     <div id="no-results" class="empty" hidden><strong>${t("no_results")}</strong><p>${t("filter_empty")}</p></div>
     </div></section></div>
-    ${manager ? formMarkup() : ""}${lead ? clientsMarkup() : ""}${lead && !demo ? staffMarkup() : ""}${!demo && !lead ? profileMarkup(user) : ""}
+    ${hasForm ? formMarkup() : ""}${clients ? clientsMarkup() : ""}${lead && !demo ? staffMarkup() : ""}${!demo && !lead ? profileMarkup(user) : ""}
     </div></div>`;
+  syncLabel();
   bindFilters(orders);
-  if (user.role === "lead") bindClients();
+  bindDashboard();
+  if (clients) bindClients();
   if (!demo && !lead) bindProfile();
   for (const button of app.querySelectorAll("[data-view]")) {
-    button.onclick = () => showWorkspace(button.dataset.view, true);
+    button.onclick = () => {
+      if (button.dataset.view === "create" && editingOrder) {
+        editingOrder = pendingOrderId = undefined;
+        render();
+      }
+      showWorkspace(button.dataset.view, true);
+    };
   }
   showWorkspace(workspaceView);
   document.querySelector("#refresh").onclick = () => { if (!authBusy) load(false, true); };
@@ -550,14 +603,30 @@ function render(preserve = false) {
       const actions = card.querySelectorAll("[data-status]");
       actions.forEach(action => { action.disabled = true; });
       try {
-        await api("status", button.dataset);
-        await load();
+        const dialog = document.querySelector("#decision-dialog");
+        const row = orders.find(row => row.number === button.dataset.number);
+        const title = t(actionNames[button.dataset.status]);
+        dialog.querySelector("h2").textContent = title + " · " + row.number;
+        dialog.querySelector("p").textContent = [row.data.company, row.delivery, volumeText(row.volume)+" "+units()].join(" · ");
+        dialog.querySelector("[value=confirm]").textContent = title;
+        dialog.returnValue = "";
+        dialog.querySelector("form").reset();
+        const comment = await new Promise(resolve => {
+          dialog.onclose = () => resolve(dialog.returnValue === "confirm" ? dialog.querySelector("textarea").value : null);
+          dialog.showModal();
+        });
+        if (comment === null) {
+          actions.forEach(action => { action.disabled = false; });
+          return;
+        }
+        await api("status", {...button.dataset, comment});
+        await load(false, true);
         notice.textContent = t(button.dataset.status) + " · " + button.dataset.number;
       }
       catch (error) {
         if (error.status === 409) {
           notice.textContent = t("status_changed");
-          await load();
+          await load(false, true);
           notice.scrollIntoView({block:"nearest"});
         } else {
           fail(error, card.querySelector("[data-order-feedback]"));
@@ -591,9 +660,9 @@ function render(preserve = false) {
       button.textContent = t(preview.hidden ? "show_map" : "hide_map");
     };
   }
-  if (user.role === "manager") {
+  if (hasForm) {
     const {setClientMode, refreshLocation} = bindForm();
-    if (!draft.length && editingOrder) populateEdit(editingOrder, setClientMode);
+    if (editingOrder) populateEdit(editingOrder, setClientMode);
     for (const [group, name, value, checked] of draft) {
       const container = group ? document.getElementById(group) : document.querySelector("#order");
       const controls = container.querySelectorAll(`[name="${CSS.escape(name)}"]`);
@@ -609,25 +678,89 @@ function render(preserve = false) {
   }
 }
 
+let period = "five", customDay = "", lastSync;
+const can = key => state.user.rights.includes(key);
+const volumeText = n => n.toLocaleString(locales[Number(language.value)], {maximumFractionDigits: 3});
+const units = () => language.value === "0" ? "м³" : "m³";
+
 function dashboardMarkup(dashboard, plants, locale) {
+  if (!dashboard) return "";
   const days = Object.entries(dashboard.days);
   const peak = Math.max(1, ...Object.values(dashboard.days));
-  const shortDate = new Intl.DateTimeFormat(locale, {day: "numeric", month: "short", timeZone: "UTC"});
-  const dayTiles = days.map(([day, count]) => `<div class="day-tile">
-    <span>${esc(shortDate.format(new Date(day)))}</span><strong>${esc(count.toLocaleString(locale))}</strong>
-    <div class="day-track" aria-hidden="true"><span style="--fill:${Math.round(count / peak * 100)}%"></span></div></div>`).join("");
-  const columns = plants.map(plant => `<div class="plant-column"><h3>${t("plant")} №${plant}</h3>
-    ${["accepted", "pending", "rejected"].map(status => `<div class="metric ${status}">
-      <span>${t(status)}</span><strong>${esc((dashboard.tomorrow[plant + ":" + status] || 0).toLocaleString(locale))} m³</strong>
-    </div>`).join("")}</div>`).join("");
-  return `<div class="dashboard"><section class="summary-card"><h2>${t("days")}</h2><div class="days">${dayTiles}</div></section>
-    <section class="summary-card"><h2>${t("tomorrow")}</h2><div class="plant-columns">${columns}</div></section></div>`;
+  const shortDate = new Intl.DateTimeFormat(locale, {day:"numeric", month:"short", timeZone:"UTC"});
+  const dayTiles = days.map(([day, volume]) => `<button type="button" class="day-tile" data-day="${day}">
+    <span>${esc(shortDate.format(new Date(day)))}</span><strong>${volumeText(volume)}</strong>
+    <span class="day-track" aria-hidden="true"><span style="--fill:${Math.round(volume / peak * 100)}%"></span></span></button>`).join("");
+  const total = days.reduce((sum, [,n]) => sum+n, 0);
+  const scoped = plants.length < 2 || !can("others") || !can("own");
+  return `<div class="dashboard"><section class="summary-card"><h2>${t("days")} · ${units()}</h2>
+    <div class="days">${dayTiles}</div><p class="sum-line">${t("total")} <strong>${volumeText(total)} ${units()}</strong></p>
+    ${scoped ? `<small>${t("scoped")}</small>` : ""}</section>
+    <section class="summary-card"><h2>${t("plants_summary")}</h2>
+    <div class="period">${["today_label","next_day","five","date_choice"].map(key =>
+      `<button type="button" class="secondary" data-period="${key}">${t(key)}</button>`).join("")}</div>
+    <input type="date" id="period-day" aria-label="${t("delivery")}" value="${customDay || state.today}" hidden>
+    <div class="plant-columns"></div></section></div>`;
+}
+
+function bindDashboard() {
+  const {dashboard, today} = state;
+  if (!dashboard) return;
+  const date = document.querySelector("#period-day");
+  const days = Object.keys(dashboard.days);
+  function update() {
+    date.hidden = period !== "date_choice";
+    const dates = {five: days, today_label:[today], next_day:[days[0]], date_choice:[date.value]}[period];
+    for (const b of app.querySelectorAll("[data-period]")) b.setAttribute("aria-pressed", b.dataset.period === period);
+    document.querySelector(".plant-columns").innerHTML = [1,2].map(plant => {
+      const amounts = {accepted:0, pending:0, rejected:0, total:0};
+      for (const [day, id, status, volume] of dashboard.totals) {
+        if (id !== plant || !dates.includes(day) || status === "cancelled") continue;
+        amounts[status] += volume;
+        amounts.total += volume;
+      }
+      return `<div class="plant-column"><h3>${t("plant")} №${plant}</h3>
+        ${Object.entries(amounts).map(([key,n]) => `<div class="metric ${key}"><span>${t(key)}</span><strong>${volumeText(n)} ${units()}</strong></div>`).join("")}</div>`;
+    }).join("");
+  }
+  date.onchange = () => { customDay = date.value || today; date.value = customDay; update(); };
+  for (const b of app.querySelectorAll("[data-period]")) b.onclick = () => { period = b.dataset.period; update(); };
+  for (const b of app.querySelectorAll("[data-day]")) b.onclick = () => {
+    const form = document.querySelector("#order-filters");
+    form.reset();
+    form.elements.scope.value = "";
+    form.elements.status.value = "accepted";
+    form.elements.delivery_from.value = form.elements.delivery_to.value = b.dataset.day;
+    document.querySelector("#advanced-filters").open = true;
+    form.onchange();
+    document.querySelector("#journal-title").scrollIntoView({block:"start"});
+  };
+  update();
+}
+
+const actionNames = {accepted:"accept", rejected:"reject", pending:"reopen", cancelled:"void_order", edit:"edit"};
+function actionsMarkup(row) {
+  const actions = row.actions || [];
+  if (!actions.length) return "";
+  return `<div class="order-actions">${actions.map(action => action === "edit"
+    ? `<button type="button" class="secondary" data-edit="${esc(row.number)}">${t("edit")}</button>`
+    : `<button type="button" class="${action === "accepted" || action === "pending" ? "" : "secondary"}" data-number="${esc(row.number)}" data-version="${esc(row.version)}" data-status="${action}">${t(actionNames[action])}</button>`).join("")}</div><p class="hint" data-order-feedback role="status"></p>`;
+}
+
+function historyMarkup(row) {
+  if (!row.history?.length) return "";
+  return `<details class="history"><summary>${t("history")} · ${row.history.length}</summary>
+    ${row.history.map(e => `<p><strong>${esc(e.actor)} · ${t(e.action === "pending" ? "reopen" : e.action)}</strong>
+    <small>${new Date(e.created * 1000).toLocaleString(locales[Number(language.value)], {timeZone:"Asia/Tashkent"})}</small>
+    ${e.comment ? `<br>${esc(e.comment)}` : ""}
+    ${Object.entries(e.changes || {}).map(([k, pair]) => `<br>${esc(t(k))} · ${pair.map(v => esc(v || "—")).join(" → ")}`).join("")}</p>`).join("")}</details>`;
 }
 
 function showWorkspace(view, focus = false) {
   const views = {journal: "journal-view", create: "new-order", clients: "clients-panel", staff: "staff-panel", profile: "profile-panel"};
   if (!document.getElementById(views[view])) view = "journal";
   workspaceView = view;
+  if (view === "journal" && focus) refreshJournal();
   if (view === "staff") loadStaff();
   else document.getElementById("staff-list")?.replaceChildren();
   if (view !== "profile") document.getElementById("profile-form")?.reset();
@@ -714,7 +847,7 @@ async function loadStaff() {
   editor.hidden = true;
   list.textContent = t("loading_workspace");
   try {
-    const {staff, requests} = await api("staff");
+    const {staff, requests, defaults} = await api("staff");
     if (!list.isConnected) return;
     const inbox = document.getElementById("requests-list");
     state.user.requests = requests.length;
@@ -738,12 +871,48 @@ async function loadStaff() {
       return `<div class="staff-row"><div><strong>${esc(person.name)}</strong>
         <p class="hint">${person.admin ? t("lead") : staffRole(person)} · <span>${t(person.self ? "you" : status)}</span></p>
         ${person.handle ? `<p>@${esc(person.handle)}</p>` : ""}</div>
+        ${!person.admin && !person.self ? `<button type="button" data-rights>${t("permissions")}</button>` : ""}
         ${person.active && !person.self ? `<button type="button" class="secondary" data-admin>${t(person.admin ? "demote" : "promote")}</button>` : ""}
         ${!person.active && !person.admin ? `<button type="button" class="secondary" data-assign>${t(person.handle ? "edit" : "add_handle")}</button>` : ""}
         ${(!person.admin || !person.active) && (person.handle || person.active) ? `<button type="button" class="secondary" data-revoke>${t("revoke")}</button>` : ""}
         </div>`;
     }).join("");
     const plants = staff.filter(p => p.role === "plant" && !p.active && (!p.handle || p.expires * 1000 <= Date.now()));
+    const roleOptions = [["manager",t("manager_role")], ["viewer",t("viewer")],
+      ...[1,2].map(plant => ["plant"+plant, staffRole({role:"plant", plant})])];
+    const position = role => role.startsWith("plant") ? {role:"plant", plant:Number(role.at(-1))} : {role};
+    function configure(person) {
+      feedback.textContent = "";
+      editor.hidden = false;
+      const groups = [
+        ["visible_group", ["see1","see2","own","others","statistics","history"]],
+        ["order_list", ["create","edit_own","edit_others","edit_accepted"]],
+        ["review_scope", ["review1","review2"]],
+        ["review_group", ["accepted","rejected","pending","cancelled","comment"]],
+        ["client_database", ["add_client","edit_client","import_clients","export_clients"]],
+      ];
+      const labels = {...actionNames, import_clients:"excel_upload", export_clients:"excel_download"};
+      const label = key => /^(see|review)[12]$/.test(key) ? t("plant")+" №"+key.at(-1) : t(labels[key] || key);
+      editor.innerHTML = `<h2>${esc(person.name)} · ${t("permissions")}</h2>
+        <form class="rights"><div class="form-actions"><label>${t("staff_role")}<select name="role">${options(roleOptions)}</select></label>
+        <button type="button" class="secondary" data-defaults>${t("defaults")}</button></div>
+        <div class="rights-grid">${groups.map(([name,keys])=>`<fieldset><legend>${t(name)}</legend>
+          ${keys.map(k=>`<label><input type="checkbox" name="flags" value="${k}">${label(k)}</label>`).join("")}</fieldset>`).join("")}</div>
+        <div class="form-actions"><button>${t("save_changes")}</button>
+        <button type="button" class="secondary" data-cancel>${t("cancel")}</button></div><p role="status"></p></form>`;
+      const form = editor.querySelector("form");
+      const role = form.elements.role;
+      role.value = person.role === "plant" ? "plant"+person.plant : person.role;
+      const apply = flags => { for (const input of form.elements.flags) input.checked = flags.includes(input.value); };
+      apply(person.flags);
+      role.onchange = form.querySelector("[data-defaults]").onclick = () => apply(defaults[role.value]);
+      form.querySelector("[data-cancel]").onclick = () => { editor.hidden = true; };
+      form.onsubmit = event => {
+        event.preventDefault();
+        save({action:"configure", id:person.id, ...position(role.value), flags:new FormData(form).getAll("flags")}, form.querySelector("[role=status]"));
+      };
+      editor.scrollIntoView({block:"start"});
+    }
     function confirmAdmin(payload, target, recipient, previousRole) {
       const dialog = document.getElementById("admin-dialog");
       const removing = payload.action === "demote";
@@ -782,7 +951,7 @@ async function loadStaff() {
         <form><label>${t("choose_access")}<select name="target" required>
           ${option("", t("staff_role"))}
           <optgroup label="${t("existing")}">${available.map(p => option(p.id, p.name + " · " + staffRole(p))).join("")}</optgroup>
-          <optgroup label="${t("new_account")}">${option("manager",t("manager"))}${option("viewer",t("viewer"))}${option("lead",t("lead"))}</optgroup>
+          <optgroup label="${t("new_account")}">${options(roleOptions)}${option("lead",t("lead"))}</optgroup>
         </select></label>
         <div class="form-actions"><button>${t("approve")}</button><button type="button" class="secondary">${t("cancel")}</button></div>
         <p class="hint" role="status"></p></form>`;
@@ -791,7 +960,7 @@ async function loadStaff() {
       form.onsubmit = event => {
         event.preventDefault();
         const value = form.elements.target.value;
-        const selection = Number(value) ? {id: Number(value)} : {role: value};
+        const selection = Number(value) ? {id: Number(value)} : position(value);
         const payload = {action:"approve", request:request.request_id, ...selection};
         const target = form.querySelector("[role=status]");
         if (value === "lead") confirmAdmin(payload, target, editor.querySelector("h2").textContent);
@@ -807,7 +976,7 @@ async function loadStaff() {
         <p class="hint">${t("staff_hint")}</p>
         <form><div class="grid">
         ${field("handle", "text", `required autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="@username" value="${person?.handle ? "@" + esc(person.handle) : ""}"`)}
-        ${person ? "" : select("staff_role", [["manager",t("manager")],["viewer",t("viewer")],...plants.map(p=>[p.id,staffRole(p)]),["lead",t("lead")]]) + field("staff_name","text",'maxlength="100"')}
+        ${person ? "" : select("staff_role", [...plants.map(p=>[p.id,p.name+" · "+staffRole(p)]),...roleOptions,["lead",t("lead")]]) + field("staff_name","text",'maxlength="100"')}
         </div>
         <div class="form-actions"><button>${t("save_changes")}</button><button type="button" class="secondary">${t("cancel")}</button></div>
         <p class="hint" role="status"></p></form>`;
@@ -819,7 +988,7 @@ async function loadStaff() {
         event.preventDefault();
         const {handle,staff_role,staff_name} = Object.fromEntries(new FormData(form));
         const id = person?.id || Number(staff_role);
-        const payload = id ? {action:"assign",id,handle} : {action:"create",role:staff_role,handle,name:staff_name};
+        const payload = id ? {action:"assign",id,handle} : {action:"create",...position(staff_role),handle,name:staff_name};
         const target = form.querySelector("[role=status]");
         if (staff_role === "lead") confirmAdmin(payload, target, [staff_name, handle].filter(Boolean).join(" · "));
         else save(payload, target);
@@ -831,10 +1000,12 @@ async function loadStaff() {
     add.onclick = () => edit();
     list.querySelectorAll(".staff-row").forEach((row, index) => {
       const person = staff[index];
+      const rights = row.querySelector("[data-rights]");
+      if (rights) rights.onclick = () => configure(person);
       const admin = row.querySelector("[data-admin]");
       if (admin) admin.onclick = () => {
         const recipient = person.name + (person.handle ? " · @" + person.handle : "");
-        confirmAdmin({action:person.admin ? "demote" : "promote",id:person.id}, feedback, recipient, staffRole(person));
+        confirmAdmin({action:person.admin ? "demote" : "promote",id:person.id}, feedback, recipient, person.role === "lead" ? t("viewer") : staffRole(person));
       };
       const assign = row.querySelector("[data-assign]");
       if (assign) assign.onclick = () => edit(person);
@@ -855,9 +1026,14 @@ function clientsMarkup() {
     ${demo ? `<p class="hint">${t("excel_demo")}</p>` : ""}
     <div class="form-actions">
       <input type="file" id="clients-file" accept=".xlsx" hidden>
-      <button type="button" id="clients-upload">${t("excel_upload")}</button>
-      <button type="button" class="secondary" id="clients-download">${t("excel_download")}</button>
+      <button type="button" id="clients-upload" ${can("import_clients") ? "" : "hidden"}>${t("excel_upload")}</button>
+      <button type="button" class="secondary" id="clients-download" ${can("export_clients") ? "" : "hidden"}>${t("excel_download")}</button>
     </div>
+    ${can("edit_client") ? `<form id="client-update" class="grid">
+    ${pickerMarkup("company", state.catalog.companies.map(c => [c.inn,c.name,c.inn]), {prefix:"client-"})}
+    <label>${t("company")}<input name="company_name" required maxlength="500"></label>
+    <label>${t("project")} (+)<input name="project" maxlength="500"></label>
+    <button>${t("save_changes")}</button></form>` : ""}
     <p id="clients-feedback" class="hint" role="status"></p></div>
   </section>`;
 }
@@ -880,6 +1056,22 @@ function renderExcelFeedback() {
 
 function bindClients() {
   renderExcelFeedback();
+  const update = document.querySelector("#client-update");
+  if (update) {
+    bindProductPickers(update.querySelectorAll(".product-picker"));
+    const fields = update.elements;
+    fields.company.onchange = () => {
+      fields.company_name.value = state.catalog.companies.find(c => c.inn === fields.company.value)?.name || "";
+      fields.project.value = "";
+    };
+    update.onsubmit = event => {
+      event.preventDefault();
+      runExcelAction(async () => {
+        await api("clients", {customer:{inn:fields.company.value, name:fields.company_name.value, project:fields.project.value}});
+        return {key:"updated"};
+      });
+    };
+  }
   const input = document.querySelector("#clients-file");
   document.querySelector("#clients-upload").onclick = () => input.click();
   input.onchange = () => {
@@ -905,6 +1097,7 @@ async function runExcelAction(action) {
   renderExcelFeedback();
   try {
     excelFeedback = await action();
+    if (excelFeedback && !demo) await load(false, true);
   } catch (error) {
     const key = error.status === 401 || error.status === 403 ? "excel_session"
       : error.status === 413 ? "excel_size"
@@ -929,9 +1122,9 @@ function bindFilters(orders) {
     const cards = app.querySelectorAll(".order-card");
     for (const [index, row] of orders.entries()) {
       const {data} = row;
-      const text = [row.number, data.company, data.inn, data.project, data.address, data.contact,
+      const text = [row.number, data.company, data.inn, data.manager, data.manager_zh, data.project, data.address, data.contact,
         data.phone, String(data.phone || "").replace(/\D/g, "")].join(" ").toLowerCase();
-      const matches = query.every(word => text.includes(word)) &&
+      const matches = (!filters.scope || row.mine) && query.every(word => text.includes(word)) &&
         (!filters.plant || String(row.plant) === filters.plant) &&
         (!filters.status || row.status === filters.status) &&
         (!filters.grade || data.grade === filters.grade) &&
@@ -943,13 +1136,19 @@ function bindFilters(orders) {
     }
     document.querySelector("#no-results").hidden = !orders.length || count > 0;
     document.querySelector("#order-count").textContent = `${t("order_count")} · ${count}`;
+    for (const b of form.querySelectorAll("[data-scope]")) b.setAttribute("aria-pressed", b.dataset.scope === filters.scope);
     reset.hidden = !Object.values(filters).some(Boolean);
+  };
+  for (const b of form.querySelectorAll("[data-scope]")) b.onclick = () => {
+    form.elements.scope.value = b.dataset.scope;
+    update();
   };
   form.oninput = update;
   form.onchange = update;
   form.onsubmit = event => event.preventDefault();
   reset.onclick = () => {
     form.reset();
+    form.elements.scope.value = "";
     update();
     form.elements.find_orders.focus();
   };
@@ -974,14 +1173,15 @@ function populateEdit(row, setClientMode) {
       form.querySelector(`#manual-company [name="${key}"]`).value = data[key] ?? "";
     }
   }
-  const skip = new Set(["company", "inn", "project", "contract", "special", "manager"]);
+  const skip = new Set(["company", "inn", "project", "contract", "special", "additive", "manager"]);
   for (const control of form.elements) {
     if (control.name && !skip.has(control.name)) control.value = data[control.name] ?? "";
   }
   form.elements.method.onchange();
-  form.querySelectorAll('[name="special"]').forEach(control => {
-    control.checked = (data.special || []).includes(control.value);
-  });
+  for (const key of ["special", "additive"]) {
+    const values = [data[key]].flat();
+    form.querySelectorAll(`[name="${key}"]`).forEach(control => { control.checked = values.includes(control.value); });
+  }
 }
 
 function productPickerMarkup(key, multiple = false) {
@@ -994,8 +1194,8 @@ function pickerOptionsMarkup(values, multiple) {
   return choices.map(([value, name, hint]) => `<li><button type="button" class="product-option" data-value="${esc(value)}" aria-pressed="false"><span>${esc(name)}</span>${hint ? `<small>${esc(hint)}</small>` : ""}</button></li>`).join("");
 }
 
-function pickerMarkup(key, values, {multiple = false, custom = false} = {}) {
-  const id = "product-" + key;
+function pickerMarkup(key, values, {multiple = false, custom = false, prefix = "product-"} = {}) {
+  const id = prefix + key;
   const searchLabel = t(key === "company" ? "search" : "option_search");
   const controls = multiple
     ? values.map(([value]) => `<input type="checkbox" name="${key}" value="${esc(value)}">`).join("")
@@ -1043,8 +1243,8 @@ function updateProductPicker(picker) {
   }
 }
 
-function bindProductPickers() {
-  for (const picker of productPickers()) {
+function bindProductPickers(pickers = productPickers()) {
+  for (const picker of pickers) {
     const trigger = picker.querySelector("summary");
     const search = picker.querySelector(".product-search");
     const empty = picker.querySelector(".product-empty");
@@ -1067,7 +1267,7 @@ function bindProductPickers() {
         if (show) count++;
       }
       if (custom) {
-        custom.hidden = !customValue || exact || field.closest("form").elements.contract.value === "yes";
+        custom.hidden = !can("add_client") || !customValue || exact || field.closest("form").elements.contract.value === "yes";
         custom.textContent = `${t("use_project_name")} «${customValue}»`;
       }
       empty.hidden = count > 0 || (custom && !custom.hidden);
@@ -1075,7 +1275,7 @@ function bindProductPickers() {
     trigger.onclick = event => {
       event.preventDefault();
       const open = !picker.open;
-      for (const other of productPickers()) other.open = false;
+      for (const other of pickers) other.open = false;
       if (!open) return;
       search.value = "";
       filter();
@@ -1141,16 +1341,16 @@ function formMarkup() {
     <div class="page-heading"><h1 tabindex="-1">${t(editingOrder ? "editing" : "create")}</h1>${editingOrder ? `<span class="record-count">${esc(editingOrder.number)}</span>` : ""}</div>
     <form id="order"${demo ? " novalidate" : ""}>
     <fieldset class="form-block"><legend>${t("client_block")}</legend>
-    <div class="grid">${select("plant", [[1,1],[2,2]])}${select("contract", ["no","yes"])}
+    <div class="grid">${select("plant", [1,2].filter(p => can("see"+p)).map(p=>[p,p]))}${select("contract", ["no","yes"])}
     ${field("request_date","date",`required value="${today}"`)}${field("delivery","date",`required min="${today}"`)}
-    ${field("manager","text",`disabled value="${esc(profileName(user))}"`)}</div>
+    ${field("manager","text",`disabled value="${esc(editingOrder?.data.manager || profileName(user))}"`)}</div>
     <fieldset id="lookup" class="grid" hidden disabled>
     ${pickerMarkup("company", catalog.companies.map(item => [item.inn, item.name, item.inn]))}
     ${field("inn","text","readonly")}${pickerMarkup("project", [], {custom: true})}<small id="lookup-feedback" role="status"></small></fieldset>
     <fieldset id="manual-company" class="grid">${field("company")}${field("inn","text",'required inputmode="numeric" maxlength="14" pattern="(?:[0-9]{9}|[0-9]{14})"')}${field("project")}<small>${t("save_client")}</small></fieldset>
     <p id="contract-hint" class="hint" hidden>${t("catalog_hint")}</p><p><button type="button" id="client-mode">${t("pick_client")}</button></p></fieldset>
     <fieldset class="form-block"><legend>${t("concrete_block")}</legend>
-    <div class="product-grid">${productPickerMarkup("grade")}${productPickerMarkup("additive")}${productPickerMarkup("special", true)}</div>
+    <div class="product-grid">${productPickerMarkup("grade")}${productPickerMarkup("additive", true)}${productPickerMarkup("special", true)}</div>
     <div class="grid">
     ${field("volume","number",'required min="0.001" step="any"')}${select("method",["manual","pump"])}
     ${field("pour_location")}${field("slump")}</div>
@@ -1245,12 +1445,12 @@ function bindForm() {
   const companies = state.catalog.companies;
   function setClientMode(manualEntry, focus = false) {
     const withContract = contract.value === "yes";
-    const adding = manualEntry && !withContract;
+    const adding = manualEntry && !withContract && can("add_client");
     if (adding) companyPicker.open = projectPicker.open = false;
     toggle(lookup, !adding);
     toggle(manual, adding);
     document.querySelector("#contract-hint").hidden = !withContract;
-    clientMode.hidden = withContract;
+    clientMode.hidden = withContract || !can("add_client");
     clientMode.textContent = t(adding ? "pick_client" : "add_client");
     if (focus) (adding ? manual.querySelector("input") : companyPicker.querySelector("summary")).focus();
   }
@@ -1289,6 +1489,7 @@ function bindForm() {
         }
       }
     }
+    data.additive = values.getAll("additive").filter(Boolean);
     data.special = values.getAll("special").filter(Boolean);
     if (!demo && !data.grade) {
       const grade = form.querySelector('[data-product="grade"] summary');
@@ -1328,6 +1529,53 @@ function bindForm() {
   };
   return {setClientMode, refreshLocation};
 }
+function syncLabel(failed = false) {
+  const label = document.getElementById("sync-time");
+  if (label) label.textContent = failed ? t("offline") : t("synced") + " " + lastSync.toLocaleTimeString(locales[Number(language.value)]);
+}
+
+let syncing = false;
+function idleJournal() {
+  return state && !demo && !document.hidden && workspaceView === "journal" &&
+    !authBusy && !submitting && !excelBusy && !app.querySelector("[data-status]:disabled");
+}
+async function refreshJournal() {
+  if (syncing || !idleJournal()) return;
+  const request = stateRequest;
+  syncing = true;
+  try {
+    const result = await api("state");
+    if (request !== stateRequest || !idleJournal()) return;
+    lastSync = new Date();
+    if (JSON.stringify(result) !== JSON.stringify(state)) {
+      const focus = document.activeElement;
+      const control = focus?.closest("#order-filters") && focus.name;
+      const pos = control && focus.selectionStart;
+      const scroller = document.querySelector("main");
+      const top = scroller.scrollTop;
+      state = result;
+      render(true);
+      scroller.scrollTop = top;
+      if (control) {
+        const field = document.querySelector("#order-filters").elements[control];
+        field?.focus({preventScroll:true});
+        if (pos != null) field?.setSelectionRange(pos, pos);
+      }
+    }
+    syncLabel();
+  } catch (error) {
+    if (request !== stateRequest || !idleJournal()) return;
+    if (error.status === 401) await load();
+    else syncLabel(true);
+  } finally {
+    syncing = false;
+  }
+}
+setInterval(refreshJournal, 10000);
+document.addEventListener("visibilitychange", refreshJournal);
+window.addEventListener("focus", refreshJournal);
+window.Telegram?.WebApp?.onEvent?.("activated", refreshJournal);
+
 function updateLanguageAttributes() {
   document.documentElement.lang = locales[Number(language.value)];
   language.setAttribute("aria-label", t("interface_language"));

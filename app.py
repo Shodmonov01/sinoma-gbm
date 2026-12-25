@@ -16,6 +16,7 @@ from urllib.parse import parse_qsl, urlsplit
 from zoneinfo import ZoneInfo
 
 import staff_access
+import workflow
 
 ROOT = Path(__file__).parent
 DB = os.getenv("SINOMA_DB", str(ROOT / "sinoma.db"))
@@ -67,7 +68,7 @@ def initialize(sqlite_path=None):
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
             role TEXT NOT NULL, plant INTEGER, telegram TEXT UNIQUE);
-        CREATE UNIQUE INDEX IF NOT EXISTS one_plant_account ON users(plant) WHERE role='plant';
+        DROP INDEX IF EXISTS one_plant_account;
         CREATE TABLE IF NOT EXISTS invites(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS customers(inn TEXT PRIMARY KEY, name TEXT NOT NULL, projects TEXT NOT NULL);
@@ -81,6 +82,7 @@ def initialize(sqlite_path=None):
             number TEXT NOT NULL, PRIMARY KEY (manager, request_id));
         """)
         db.executescript(staff_access.SCHEMA)
+        db.executescript(workflow.SCHEMA)
 
 
 def digest(value):
@@ -136,10 +138,10 @@ def order(db, user, data, editing=False):
         raise ValueError("request_id")
     if editing:
         number = required(data, "number")
-        current = db.execute("SELECT * FROM orders WHERE number=? AND manager=? AND status='pending'",
-                             (number, user["id"])).fetchone()
-        if not current or data.get("version") != digest(current["data"]):
+        current = workflow.current(db, user, data, "edit")
+        if not current:
             raise ValueError("order_locked")
+        original = json.loads(current["data"])
         if int(data["plant"]) != current["plant"] or data["request_date"] != json.loads(current["data"])["request_date"]:
             raise ValueError("plant")
     if request_id and not editing:
@@ -153,7 +155,7 @@ def order(db, user, data, editing=False):
     data = {key: data[key] for key in allowed if key in data}
     catalog = products(db)
     plant = int(data["plant"])
-    if plant not in (1, 2):
+    if plant not in (1, 2) or f"see{plant}" not in user["rights"]:
         raise ValueError("plant")
     request_date = date.fromisoformat(required(data, "request_date"))
     delivery = date.fromisoformat(required(data, "delivery"))
@@ -197,8 +199,12 @@ def order(db, user, data, editing=False):
                 or any(char.isspace() for char in link) or "\\" in link):
             raise ValueError("map_url")
         data["map_url"] = link
-    if data.get("additive") and data["additive"] not in catalog["additive"]:
+    additives = data.get("additive", [])
+    if isinstance(additives, str):
+        additives = [additives] if additives else []
+    if not isinstance(additives, list) or any(v not in catalog["additive"] for v in additives):
         raise ValueError("additive")
+    data["additive"] = list(dict.fromkeys(additives))
     special = data.get("special", [])
     if not isinstance(special, list) or any(v not in catalog["special"] for v in special):
         raise ValueError("special")
@@ -217,10 +223,13 @@ def order(db, user, data, editing=False):
     else:
         for field in ("boom", "pump_provider", "pump_time"):
             data.pop(field, None)
-    staff = staff_entry(db, "manager", user["name"])
-    data["manager"] = staff["name"] if staff else user["name"]
-    if staff and staff["name_zh"] and staff["name_zh"] != data["manager"]:
-        data["manager_zh"] = staff["name_zh"]
+    if editing:
+        data.update({key: original[key] for key in ("manager", "manager_zh") if key in original})
+    else:
+        staff = staff_entry(db, "manager", user["name"])
+        data["manager"] = staff["name"] if staff else user["name"]
+        if staff and staff["name_zh"] and staff["name_zh"] != data["manager"]:
+            data["manager_zh"] = staff["name_zh"]
     customer = db.execute("SELECT name, projects FROM customers WHERE inn=?", (inn,)).fetchone()
     if data["contract"] == "yes" and not customer:
         raise ValueError("company")
@@ -228,21 +237,22 @@ def order(db, user, data, editing=False):
         data["company"] = customer["name"]
         projects = json.loads(customer["projects"])
         if project not in projects:
-            if data["contract"] == "yes":
+            if data["contract"] == "yes" or "add_client" not in user["rights"]:
                 raise ValueError("project")
             db.execute("UPDATE customers SET projects=? WHERE inn=?",
                        (json.dumps([*projects, project], ensure_ascii=False), inn))
     else:
+        if "add_client" not in user["rights"]:
+            raise ValueError("company")
         data["company"] = required(data, "company")
         db.execute("INSERT INTO customers VALUES (?,?,?)",
                    (inn, data["company"], json.dumps([project], ensure_ascii=False)))
     data.update(inn=inn, project=project)
     if editing:
-        changed = db.execute("""UPDATE orders SET delivery=?, volume=?, data=?
-                                WHERE number=? AND manager=? AND status='pending'""",
-                             (delivery.isoformat(), volume, json.dumps(data, ensure_ascii=False), number, user["id"]))
-        if not changed.rowcount:
-            raise ValueError("order_locked")
+        db.execute("UPDATE orders SET delivery=?, volume=?, data=? WHERE number=?",
+                   (delivery.isoformat(), volume, json.dumps(data, ensure_ascii=False), number))
+        changes = {k: [original.get(k), data.get(k)] for k in allowed if original.get(k) != data.get(k)}
+        workflow.record(db, user, "edit", number, changes=changes)
         return {"number": number}
     prefix = f"F{plant:02d}-{request_date:%y-%m-%d}-"
     legacy_suffix = f"-{request_date:%y-%m-%d}-{plant}"
@@ -254,6 +264,7 @@ def order(db, user, data, editing=False):
     number = f"{prefix}{sequence}"
     db.execute("INSERT INTO orders VALUES (?,?,?,?,?,'pending',?)",
                (number, user["id"], plant, delivery.isoformat(), volume, json.dumps(data, ensure_ascii=False)))
+    workflow.record(db, user, "create", number)
     if request_id:
         db.execute("INSERT INTO order_requests VALUES (?,?,?)", (user["id"], request_id, number))
     return {"number": number}
@@ -388,8 +399,9 @@ class Handler(BaseHTTPRequestHandler):
             return {"error": "auth"}, 401
         if post:
             db.execute("BEGIN IMMEDIATE")
-        user = db.execute("""SELECT users.*, g.user_id IS NOT NULL AS delegated
+        user = db.execute("""SELECT users.*, p.flags, g.user_id IS NOT NULL AS delegated
                              FROM sessions JOIN users ON users.id=sessions.user_id
+                             LEFT JOIN user_permissions p ON p.user_id=users.id
                              LEFT JOIN admin_grants g ON g.user_id=users.id
                              WHERE token=? AND expires>?""",
                           (digest(token.value), int(time.time()))).fetchone()
@@ -407,50 +419,52 @@ class Handler(BaseHTTPRequestHandler):
         if user["delegated"]:
             user = dict(user, role="lead", plant=None)
         role = user["role"]
+        flags = workflow.rights(user)
+        user = dict(user, rights=flags)
         if path == "/api/profile" and post and role in ("manager", "plant", "viewer"):
             if not raw:
                 return {"error": "telegram_required"}, 403
             return staff_access.set_profile(db, user["id"], data, digest(token.value)), 200
         if path == "/api/staff" and role == "lead":
             if post:
-                return staff_access.manage(db, data, user["id"]), 200
+                result = staff_access.manage(db, data, user["id"])
+                workflow.record(db, user, "staff." + data["action"], target=result.get("id", data.get("id")),
+                                role=data.get("role"), plant=data.get("plant"), flags=data.get("flags"))
+                return result, 200
             entries = db.execute("""SELECT u.id, u.name, u.role, u.plant, h.handle, h.expires,
-                                    g.user_id IS NOT NULL AS admin, u.id=? AS self,
+                                    (u.role='lead' OR g.user_id IS NOT NULL) AS admin, u.id=? AS self, p.flags,
                                     u.telegram IS NOT NULL AS active
-                                    FROM users u JOIN staff_access a ON u.id=a.user_id
+                                    FROM users u LEFT JOIN user_permissions p ON p.user_id=u.id
                                     LEFT JOIN telegram_handles h ON h.user_id=u.id
                                     LEFT JOIN admin_grants g ON g.user_id=u.id
-                                    WHERE u.role IN ('manager','plant','viewer')
+                                    WHERE u.role IN ('manager','plant','viewer','lead')
                                     ORDER BY (g.user_id IS NOT NULL) DESC,u.role,u.id""", (user["id"],))
             requests = db.execute("""SELECT request_id, name, handle, created FROM access_requests
                                      WHERE rejected_until=0 ORDER BY created""")
-            return {"staff": [dict(entry) for entry in entries],
+            return {"staff": [dict(entry, flags=sorted(workflow.rights(entry))) for entry in entries],
+                    "defaults": {r: sorted(workflow.defaults(r[:5], int(r[-1])) if r.startswith("plant")
+                                           else workflow.defaults(r)) for r in ("manager", "viewer", "plant1", "plant2")},
                     "requests": [dict(entry) for entry in requests]}, 200
-        if path == "/api/clients" and role == "lead":
-            if post:
-                return import_client_rows(db, data.get("rows")), 200
-            return {"companies": list_customers(db)}, 200
+        if path == "/api/clients":
+            if post and "import_clients" in flags and "rows" in data:
+                return import_client_rows(db, data["rows"]), 200
+            if post and "edit_client" in flags and "customer" in data:
+                customer = data["customer"]
+                if not db.execute("SELECT 1 FROM customers WHERE inn=?", (customer["inn"],)).fetchone():
+                    raise ValueError("company")
+                return import_client_rows(db, [customer]), 200
+            if not post and "export_clients" in flags:
+                return {"companies": list_customers(db)}, 200
         if not post and path == "/api/state":
-            where, args = {"manager": ("WHERE manager=?", (user["id"],)),
-                           "plant": ("WHERE plant=?", (user["plant"],)),
-                           "lead": ("", ()), "viewer": ("", ())}[role]
-            rows = db.execute(f"SELECT * FROM orders {where} ORDER BY delivery DESC, number DESC", args)
-            orders = [dict(row, data=json.loads(row["data"]), version=digest(row["data"])) for row in rows]
             today = datetime.now(ZONE).date()
-            days = [(today + timedelta(days=i)).isoformat() for i in range(1, 6)]
-            dashboard = {"days": {d: 0 for d in days}, "tomorrow": {}}
-            for row in orders:
-                if row["delivery"] in days and row["status"] == "accepted":
-                    dashboard["days"][row["delivery"]] += 1
-                if row["delivery"] == days[0]:
-                    key = f'{row["plant"]}:{row["status"]}'
-                    dashboard["tomorrow"][key] = dashboard["tomorrow"].get(key, 0) + row["volume"]
+            orders, dashboard = workflow.journal(db, user, today)
             product_catalog = products(db)
             catalog = {key: product_catalog.get(key, {}) for key in ("uz", "zh")}
-            if role == "manager":
+            if (workflow.EDIT | {"create", "edit_client"}) & flags:
                 catalog = product_catalog
                 catalog["companies"] = list_customers(db)
             profile = {k: user[k] for k in ("role", "plant", "name")}
+            profile["rights"] = sorted(flags)
             if role == "lead":
                 profile["requests"] = db.execute("SELECT count(*) AS n FROM access_requests WHERE rejected_until=0").fetchone()["n"]
             credentials = db.execute("SELECT login, password_hash IS NOT NULL AS configured FROM staff_access WHERE user_id=?",
@@ -462,21 +476,12 @@ class Handler(BaseHTTPRequestHandler):
                 profile.update(name=staff["name"], name_zh=staff["name_zh"])
             return dict(user=profile, orders=orders,
                         dashboard=dashboard, today=today.isoformat(), catalog=catalog), 200
-        if post and path == "/api/orders" and role == "manager":
+        if post and path == "/api/orders" and "create" in flags:
             return order(db, user, data), 201
-        if post and path == "/api/edit" and role == "manager":
+        if post and path == "/api/edit" and workflow.EDIT & flags:
             return order(db, user, data, editing=True), 200
-        if post and path == "/api/status" and role == "plant":
-            if data.get("status") not in ("accepted", "rejected"):
-                raise ValueError("status")
-            current = db.execute("SELECT data FROM orders WHERE number=? AND plant=?",
-                                 (data["number"], user["plant"])).fetchone()
-            if not current or data.get("version") != digest(current["data"]):
-                return {"error": "status"}, 409
-            query = "UPDATE orders SET status=? WHERE number=? AND status='pending' AND plant=?"
-            params = (data["status"], data["number"], user["plant"])
-            changed = db.execute(query, params).rowcount
-            return ({"ok": True}, 200) if changed else ({"error": "status"}, 409)
+        if post and path == "/api/status":
+            return workflow.decide(db, user, data)
         return {"error": "access"}, 403
 
 

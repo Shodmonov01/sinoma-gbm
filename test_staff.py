@@ -76,7 +76,7 @@ class StaffFlow(unittest.TestCase):
         self.assertEqual(self.call(1, "state")["user"]["name"], "User1")
         self.call(6, "login", {"init": signed_identity(6)})
         people = self.call(6, "staff")["staff"]
-        self.assertEqual(sum(bool(i["active"]) for i in people), 1)
+        self.assertEqual(sum(bool(i["active"]) for i in people), 2)
         self.call(6, "staff", {"action":"assign", "id":1, "handle":"other"}, 400)
         self.call(6, "staff", {"action":"revoke", "id":1})
         self.call(1, "state", status=401)
@@ -96,7 +96,7 @@ class StaffFlow(unittest.TestCase):
         self.call(6, "staff", info | {"handle":"ANOTHER_USER"}, 400)
         self.call(7, "login", {"init": signed_identity(7, handle="Another_User")})
         self.assertEqual(self.call(7, "state")["user"]["role"], "viewer")
-        self.assertEqual(len(self.call(6, "staff")["staff"]), 6)
+        self.assertEqual(len(self.call(6, "staff")["staff"]), 7)
         self.call(7, "staff", info, 403)
         self.call(6, "staff", {"action":"revoke", "id":6}, 400)
 
@@ -224,7 +224,7 @@ class StaffFlow(unittest.TestCase):
                     slump="1", contact="A", phone="000", distance_km="3", request_id="a"*36)
         order = self.call(1, "orders", data, 201)
         self.assertEqual(order, self.call(1, "orders", data, 201))
-        self.assertEqual(self.call(2, "state")["orders"], [])
+        self.assertFalse(self.call(2, "state")["orders"][0]["mine"])
         self.assertEqual(self.call(4, "state")["orders"], [])
         order["version"] = self.call(1, "state")["orders"][0]["version"]
         self.call(2, "edit", data | order, 400)
@@ -247,3 +247,79 @@ class StaffFlow(unittest.TestCase):
         self.call(4, "status", second | dict(status="rejected"))
         self.assertEqual({o["status"] for o in self.call(5, "state")["orders"]}, {"accepted", "rejected"})
         self.assertNotIn("companies", self.call(5, "state")["catalog"])
+
+
+    def test_reopen_aggregate_and_permissions(self):
+        for uid in range(1, 7):
+            self.call(uid, "login", self.credentials(uid))
+        state = self.call(1, "state")
+        day = list(state["dashboard"]["days"])[2]
+        additives = state["catalog"]["additive"][:2]
+        data = dict(plant=1, request_date=state["today"], delivery=day, contract="yes",
+                    inn="123456789", project="Site", address="test", grade=state["catalog"]["grade"][0],
+                    volume="10.5", first_truck="10:00", interval="20", method="manual", pour_location="A",
+                    slump="1", contact="A", phone="000", distance_km="3", additive=additives)
+        self.call(1, "orders", data | {"grade":[data["grade"]]}, 400)
+        self.call(1, "orders", data | {"additive":["wrong"]}, 400)
+        number = self.call(1, "orders", data, 201)["number"]
+
+        def row(uid):
+            return self.call(uid, "state")["orders"][0]
+
+        def decision(status):
+            return dict(number=number, status=status, version=row(3)["version"], comment="Time")
+
+        self.assertEqual(row(3)["data"]["additive"], additives)
+        old = decision("accepted")
+        self.call(3, "status", old)
+        self.call(4, "status", decision("pending"), 409)
+        self.call(1, "edit", data | decision("accepted"), 400)
+        self.assertEqual(self.call(4, "state")["dashboard"]["days"][day], 10.5)
+        self.assertEqual(self.call(4, "state")["orders"], [])
+        self.call(3, "status", decision("pending"))
+        self.call(3, "status", old, 409)
+        self.assertEqual(self.call(2, "state")["dashboard"]["days"][day], 0)
+        self.call(1, "edit", data | decision("pending") | dict(first_truck="14:00",volume="12.5"))
+        self.call(3, "status", decision("rejected"))
+        self.call(3, "status", decision("pending"))
+        self.call(3, "status", decision("accepted"))
+        self.call(6, "edit", data | decision("accepted") | dict(volume="16.5"))
+        self.assertEqual(row(1)["data"]["manager"], "User1")
+        self.assertEqual(row(1)["history"][-1]["changes"]["volume"], ["12.5","16.5"])
+        self.assertEqual(row(1)["history"][-2]["comment"], "Time")
+        number = self.call(2, "orders", data | {"additive":additives[0]}, 201)["number"]
+        self.call(3, "status", decision("accepted"))
+        self.assertEqual(self.call(1, "state")["dashboard"]["days"][day], 27)
+        self.assertEqual(self.call(6, "state")["dashboard"]["totals"], [[day,1,"accepted",27]])
+        config = dict(action="configure", role="viewer", id=2, flags=["own","see1"])
+        self.call(1, "staff", config, 403)
+        self.call(6, "staff", config | dict(id=6), 400)
+        self.call(6, "staff", config | dict(flags=["lead"]), 400)
+        self.call(6, "staff", config)
+        restricted = self.call(2, "state")
+        self.assertIsNone(restricted["dashboard"])
+        self.assertEqual(len(restricted["orders"]), 1)
+        self.assertNotIn("history", row(2))
+        self.call(2, "orders", data, 403)
+        self.call(6, "staff", config | dict(role="plant",plant=1,flags=None))
+        self.call(2, "status", decision("pending"))
+        self.call(6, "staff", config | dict(flags=["own","see1","accepted","review2"]))
+        self.call(2, "status", decision("accepted"), 409)
+        self.call(6, "status", decision("cancelled"))
+        self.assertEqual(row(2)["actions"], [])
+        self.assertEqual(self.call(6, "state")["dashboard"]["totals"], [[day,1,"accepted",16.5]])
+
+    def test_same_admin_rights_and_client_policy(self):
+        for i in (1, 5, 6):
+            self.call(i, "login", self.credentials(i))
+        self.call(6, "staff", dict(action="promote",id=5,confirmed=True))
+        self.call(5, "login", self.credentials(5))
+        self.assertEqual(self.call(5, "state")["user"]["rights"], self.call(6, "state")["user"]["rights"])
+        self.call(5, "staff", dict(action="demote",id=6,confirmed=True))
+        self.call(6, "state", status=401)
+        self.call(6, "login", self.credentials(6))
+        self.call(6, "staff", status=403)
+        self.call(5, "staff", dict(action="configure",id=1,role="viewer",flags=["export_clients"]))
+        self.call(1, "clients")
+        self.call(1, "clients", {"rows":[]}, 403)
+        self.call(1, "clients", {"customer":{}}, 403)
