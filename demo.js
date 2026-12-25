@@ -33,19 +33,22 @@ function products() {
 
 function buildState(user, orders, catalog) {
   const days = Object.fromEntries(Array.from({length: 5}, (_, i) => [dateAfter(i + 1), 0]));
-  const tomorrowDate = dateAfter(1);
-  const tomorrow = {};
+  const totals = [];
   const companies = demoCompanies(orders, catalog);
+  const manager = user.role === "manager";
+  user.rights = ["own", "others", "see1", "see2", "statistics"];
+  if (manager) user.rights.push("create", "edit_own", "add_client");
+  if (user.role === "lead") user.rights.push("import_clients", "export_clients");
   for (const row of orders) {
-    if (row.status === "accepted" && Object.hasOwn(days, row.delivery)) days[row.delivery]++;
-    if (row.delivery === tomorrowDate) {
-      const key = row.plant + ":" + row.status;
-      tomorrow[key] = (tomorrow[key] || 0) + row.volume;
-    }
+    if (row.status === "accepted" && Object.hasOwn(days, row.delivery)) days[row.delivery] += row.volume;
+    totals.push([row.delivery, row.plant, row.status, row.volume]);
+    row.mine = manager;
+    row.actions = user.role === "plant" ? (row.status === "pending" ? ["accepted","rejected"] : ["pending"])
+      : manager && row.status === "pending" ? ["edit"] : [];
   }
   return {
     user, orders: [...orders].sort((a, b) => b.delivery.localeCompare(a.delivery) || b.number.localeCompare(a.number)),
-    dashboard: {days, tomorrow}, today: dateAfter(0), catalog: {...catalog, companies: [...companies.values()]},
+    dashboard: {days, totals}, today: dateAfter(0), catalog: {...catalog, companies: [...companies.values()]},
   };
 }
 
@@ -105,8 +108,7 @@ export async function demoApi(path, data) {
   }
   const current = orders.find(row => row.number === data.number);
   if (path === "status" && user.role === "plant") {
-    if (!["accepted", "rejected"].includes(data.status)) throw error("status");
-    if (current?.status !== "pending") throw error("status", 409);
+    if (!current || !(current.status === "pending" ? ["accepted","rejected"] : ["pending"]).includes(data.status)) throw error("status", 409);
     current.status = data.status;
   } else if (["orders", "edit"].includes(path) && user.role === "manager") {
     if (path === "edit" && !current) throw error("order", 404);

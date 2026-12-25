@@ -5,6 +5,8 @@ import re
 import secrets
 import time
 
+import workflow
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS staff_access(
     user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
@@ -80,12 +82,13 @@ def request_access(db, identity, username, name):
     return {"status": "request_pending"}
 
 
-def new_user(db, name, role):
-    if role not in ("manager", "viewer"):
+def new_user(db, name, role, plant=None):
+    if role not in ('manager', 'viewer', 'plant') or (role == 'plant' and plant not in (1, 2)):
         raise ValueError("role_invalid")
     if not isinstance(name, str) or not name.strip() or len(name) > 100:
         raise ValueError("name_invalid")
-    user_id = db.execute("INSERT INTO users(name,role) VALUES(?,?) RETURNING id", (name.strip(), role)).fetchone()["id"]
+    user_id = db.execute("INSERT INTO users(name,role,plant) VALUES(?,?,?) RETURNING id",
+                         (name.strip(), role, plant if role == 'plant' else None)).fetchone()["id"]
     db.execute("INSERT INTO staff_access(user_id,login,expires) VALUES(?,?,0)", (user_id, f"#{user_id}"))
     return user_id
 
@@ -126,7 +129,7 @@ def decide(db, data, actor_id):
         db.execute("DELETE FROM telegram_handles WHERE user_id=?", (user_id,))
     else:
         role = data.get("role")
-        user_id = new_user(db, request["name"], "viewer" if role == "lead" else role)
+        user_id = new_user(db, request["name"], "viewer" if role == "lead" else role, data.get("plant"))
         if role == "lead":
             grant_admin(db, user_id, actor_id)
     if request["handle"]:
@@ -146,7 +149,7 @@ def manage(db, data, actor_id):
     if action == "create":
         handle = normalize_handle(data.get("handle"))
         role = data.get("role")
-        user_id = new_user(db, data.get("name") or "@" + handle, "viewer" if role == "lead" else role)
+        user_id = new_user(db, data.get("name") or "@" + handle, "viewer" if role == "lead" else role, data.get("plant"))
         if role == "lead":
             grant_admin(db, user_id, actor_id)
         assign_handle(db, user_id, handle, ttl=86400 if role == "lead" else INVITE_TTL)
@@ -154,12 +157,23 @@ def manage(db, data, actor_id):
     user_id = data.get("id")
     if type(user_id) is not int or user_id == actor_id:
         raise ValueError("access")
-    user = db.execute("""SELECT u.*, g.user_id AS delegated FROM users u JOIN staff_access a ON a.user_id=u.id
+    user = db.execute("""SELECT u.*, g.user_id AS delegated FROM users u
                          LEFT JOIN admin_grants g ON g.user_id=u.id
-                         WHERE u.id=? AND u.role IN ('manager','plant','viewer')""", (user_id,)).fetchone()
+                         WHERE u.id=? AND u.role IN ('manager','plant','viewer','lead')""", (user_id,)).fetchone()
     if not user:
         raise ValueError("access")
-    if action == "promote":
+    if user["role"] == "lead":
+        if action != "demote" or not user["telegram"]:
+            raise ValueError("access")
+        db.execute("UPDATE users SET role='viewer',plant=NULL WHERE id=?", (user_id,))
+        db.execute("INSERT INTO staff_access(user_id,login,expires) VALUES(?,?,0) ON CONFLICT(user_id) DO NOTHING",
+                   (user_id, f"#{user_id}"))
+        db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    elif action == "configure":
+        if user["delegated"]:
+            raise ValueError("staff_changed")
+        workflow.configure(db, user, data)
+    elif action == "promote":
         if not user["telegram"] or user["delegated"]:
             raise ValueError("staff_changed")
         grant_admin(db, user_id, actor_id)
@@ -181,6 +195,7 @@ def manage(db, data, actor_id):
         db.execute("DELETE FROM admin_grants WHERE user_id=?", (user_id,))
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         db.execute("DELETE FROM telegram_handles WHERE user_id=?", (user_id,))
+        db.execute("DELETE FROM user_permissions WHERE user_id=?", (user_id,))
         db.execute("UPDATE users SET telegram=NULL WHERE id=?", (user_id,))
         db.execute("""UPDATE staff_access SET password_hash=NULL, login=?, failures=0, retry_at=0,
                       activation_hash=NULL, expires=0 WHERE user_id=?""", (f"#{user_id}", user_id))
