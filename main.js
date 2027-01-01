@@ -1,8 +1,27 @@
-import {demoApi} from "./demo.js?v=workflow1";
+import {demoApi} from "./demo.js?v=map-preview1";
 import {downloadClients, readClients} from "./clients-excel.js";
-import {bindLocation, coordinates, yandexFrame, yandexMapUrls} from "./location.js";
+import {bindLocation, coordinates, yandexFrame, yandexMapUrls, bindOverview} from "./location.js?v=map-preview1";
 
 const words = {
+  overview_journal: ["Журнал · исходный", "Журнал · аввалги", "原始日志"],
+  overview_objects: ["Карта объектов", "Объектлар харитаси", "项目地图"],
+  overview_logistics: ["Логистика", "Логистика", "物流"],
+  overview_mapped: ["с геолокацией", "жойлашув билан", "已定位"],
+  overview_fit: ["Показать все", "Барчасини кўрсатиш", "显示全部"],
+  overview_no_point: ["Нет координат", "Координаталар йўқ", "无坐标"],
+  overview_select: ["Выберите заявку на карте или в списке.", "Харита ёки рўйхатдан буюртмани танланг.", "从地图或列表选择订单。"],
+  overview_open: ["Открыть заявку", "Буюртмани очиш", "打开订单"],
+  overview_direct: ["По прямой", "Тўғри чизиқ бўйича", "直线距离"],
+  overview_declared: ["Расстояние в заявке", "Буюртмадаги масофа", "订单距离"],
+  overview_km: ["км", "км", "公里"],
+  overview_sample: ["учебная точка", "ўқув нуқтаси", "示例点"],
+  overview_demo: ["Учебные заявки и условные координаты заводов. Рабочая база не используется.", "Ўқув буюртмалари, заводларнинг шартли координаталари.", "示例订单和工厂示例坐标，不使用生产数据库。"],
+  overview_plants: ["Координаты заводов", "Завод координаталари", "工厂坐标"],
+  overview_plants_hint: ["Широта, долгота. Линия на карте — по прямой; автомобильный маршрут открывается в Яндекс Картах.", "Кенглик, узунлик. Чизиқ тўғри масофани кўрсатади; йўл Яндекс Хариталарда очилади.", "纬度, 经度。地图显示直线；驾车路线在 Yandex 地图打开。"],
+  overview_coordinate_error: ["Введите широту и долготу через запятую.", "Кенглик ва узунликни вергул билан киритинг.", "请输入逗号分隔的纬度和经度。"],
+  overview_tiles_error: ["Фон карты недоступен. Точки и список остаются доступными.", "Харита фони мавжуд эмас. Нуқталар ва рўйхат ишлайди.", "底图不可用，点位和列表仍可用。"],
+  overview_summary: ["Показать сводку", "Жамланмани кўрсатиш", "显示汇总"],
+  overview_hide_summary: ["Скрыть сводку", "Жамланмани яшириш", "隐藏汇总"],
   manager_role: ["Менеджер", "Менежер", "经理"],
   permissions: ["Роль и права", "Вазифа ва ҳуқуқлар", "角色与权限"],
   defaults: ["Вернуть права роли", "Вазифа ҳуқуқларини тиклаш", "恢复角色默认权限"],
@@ -232,6 +251,10 @@ const words = {
 const app = document.querySelector("#app");
 const notice = document.querySelector("#notice");
 let demo = new URLSearchParams(location.search).get("demo") === "1";
+const mapPreview = demo && new URLSearchParams(location.search).get("mapPreview") === "1";
+let overviewMode = mapPreview ? "map" : "journal";
+let overviewController, overviewRows = [];
+let overviewPlants = mapPreview ? {1:[41.263,69.212],2:[41.351,69.367]} : {1:null,2:null};
 const demoLabel = document.querySelector(".demo-label");
 
 const manualLogoutKey = "sinoma-work-signed-out";
@@ -350,6 +373,10 @@ function showAuthNotice(key) {
   notice.classList.toggle("auth-error", Boolean(key && !["signed_out","request_pending","not_listed","handle_missing"].includes(key)));
 }
 function setMode(demoMode) {
+  overviewController?.dispose();
+  overviewController = undefined;
+  overviewMode = "journal";
+  overviewPlants = {1:null,2:null};
   demo = demoMode;
   state = null;
   pendingOrderId = undefined;
@@ -475,6 +502,8 @@ async function signIn(credentials) {
   }
 }
 function render(preserve = false) {
+  overviewController?.dispose();
+  overviewController = undefined;
   const previous = document.querySelector("#order");
   const draft = preserve && previous ? Array.from(previous.elements)
     .filter(control => control.name && !control.readOnly)
@@ -517,6 +546,10 @@ function render(preserve = false) {
     <div id="journal-view">
     <div class="page-heading"><div><h1 tabindex="-1">${t("journal")}</h1><p>${t("overview_hint")} · <span id="sync-time"></span></p></div>
       ${manager ? `<button type="button" class="primary-action" data-view="create"><span aria-hidden="true">+</span> ${t("create")}</button>` : ""}</div>
+    <div class="overview-toolbar"><div class="overview-switch" role="group" aria-label="${t("overview_objects")}">
+      ${[["journal","overview_journal"],["map","overview_objects"],["logistics","overview_logistics"]].map(([mode,key])=>`<button type="button" class="secondary" data-overview="${mode}">${t(key)}</button>`).join("")}
+    </div><button type="button" class="secondary overview-summary-toggle" hidden aria-expanded="false">${t("overview_summary")}</button></div>
+    ${mapPreview && demo ? `<p class="overview-demo-note">${t("overview_demo")}</p>` : ""}
     ${dashboardMarkup(dashboard, plants, locale)}
     <section class="journal" aria-labelledby="journal-title">
     <div class="panel-heading"><h2 id="journal-title">${t("order_list")}</h2><span id="order-count" class="record-count" aria-live="polite"></span></div>
@@ -530,6 +563,7 @@ function render(preserve = false) {
       ${select("method", ["manual", "pump"], "")}
       ${field("delivery_from", "date", "")}${field("delivery_to", "date", "")}
     </div></details><button id="reset-filters" type="button" class="secondary" hidden>${t("reset_filters")}</button></form>
+    <div id="overview-pane" hidden></div>
     <div class="order-list">
     ${orders.length ? orders.map(row => `<article class="order-card"><details data-order="${esc(row.number)}" ${opened.has(row.number) ? "open" : ""}><summary><span><span class="order-company">${esc(row.data.company || row.number)}</span><span class="order-meta">${esc([row.data.project, row.data.company && row.number].filter(Boolean).join(" · "))}</span></span><span class="order-delivery"><strong>${esc(row.volume.toLocaleString(locale))} m³</strong><span class="order-meta">${esc(row.delivery || "—")} · ${t("plant")} №${esc(row.plant)}</span></span><span class="status ${esc(row.status)}">${t(row.status)}</span><i class="chevron" aria-hidden="true"></i></summary>
       <dl>${Object.entries(row.data).filter(([key, v]) => !["lat","lon","map_url","manager_zh"].includes(key) && !(key === "distance" && row.data.distance_km != null && row.data.distance_km !== "") && v != null && v !== "" && (!Array.isArray(v) || v.length)).map(([k,v]) => `<div class="order-field"><dt>${esc(t(k))}</dt><dd>${esc(orderFieldLabel(k, v, row.data))}</dd></div>`).join("")}</dl>
@@ -545,6 +579,8 @@ function render(preserve = false) {
     </div></div>`;
   syncLabel();
   bindFilters(orders);
+  for(const button of app.querySelectorAll("[data-overview]")) button.onclick=()=>setOverview(button.dataset.overview);
+  setOverview(overviewMode);
   bindDashboard();
   if (clients) bindClients();
   if (!demo && !lead) bindProfile();
@@ -568,6 +604,8 @@ function render(preserve = false) {
     if (!demo) localStorage.setItem(manualLogoutKey, "1");
     try {
       await api("logout", {});
+      overviewController?.dispose();
+      overviewController = undefined;
       state = null;
       pendingOrderId = undefined;
       editingOrder = undefined;
@@ -768,6 +806,7 @@ function showWorkspace(view, focus = false) {
     const pane = document.getElementById(id);
     if (pane) pane.hidden = name !== view;
   }
+  if(view==="journal")requestAnimationFrame(()=>overviewController?.resize());
   for (const button of app.querySelectorAll(".nav-item")) {
     if (button.dataset.view === view) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -1119,6 +1158,7 @@ function bindFilters(orders) {
     filters = Object.fromEntries(new FormData(form));
     const query = filters.find_orders.trim().toLowerCase().split(/\s+/);
     let count = 0;
+    const visible = [];
     const cards = app.querySelectorAll(".order-card");
     for (const [index, row] of orders.entries()) {
       const {data} = row;
@@ -1132,12 +1172,14 @@ function bindFilters(orders) {
         (!filters.delivery_from || row.delivery >= filters.delivery_from) &&
         (!filters.delivery_to || (row.delivery && row.delivery <= filters.delivery_to));
       cards[index].hidden = !matches;
-      if (matches) count++;
+      if (matches) {count++; visible.push(row);}
     }
     document.querySelector("#no-results").hidden = !orders.length || count > 0;
     document.querySelector("#order-count").textContent = `${t("order_count")} · ${count}`;
     for (const b of form.querySelectorAll("[data-scope]")) b.setAttribute("aria-pressed", b.dataset.scope === filters.scope);
     reset.hidden = !Object.values(filters).some(Boolean);
+    overviewRows = visible;
+    overviewController?.update(visible);
   };
   for (const b of form.querySelectorAll("[data-scope]")) b.onclick = () => {
     form.elements.scope.value = b.dataset.scope;
@@ -1153,6 +1195,46 @@ function bindFilters(orders) {
     form.elements.find_orders.focus();
   };
   update();
+}
+
+function setOverview(mode) {
+  overviewController?.dispose();
+  overviewController = undefined;
+  overviewMode = mode;
+  const pane = document.querySelector("#overview-pane");
+  if(!pane)return;
+  const journal = mode === "journal";
+  const dashboard=document.querySelector("#journal-view .dashboard");
+  const summaryToggle=document.querySelector(".overview-summary-toggle");
+  if(dashboard)dashboard.hidden=!journal;
+  if(summaryToggle){
+    summaryToggle.hidden=journal||!dashboard;
+    summaryToggle.setAttribute("aria-expanded",String(journal));
+    summaryToggle.textContent=t("overview_summary");
+    summaryToggle.onclick=()=>{
+      dashboard.hidden=!dashboard.hidden;
+      summaryToggle.setAttribute("aria-expanded",String(!dashboard.hidden));
+      summaryToggle.textContent=t(dashboard.hidden?"overview_summary":"overview_hide_summary");
+      requestAnimationFrame(()=>overviewController?.resize());
+    };
+  }
+  document.querySelector(".order-list").hidden = !journal;
+  pane.hidden = journal;
+  pane.replaceChildren();
+  for(const b of document.querySelectorAll("[data-overview]")) b.setAttribute("aria-pressed",String(b.dataset.overview===mode));
+  if(journal)return;
+  const logistics = mode==="logistics";
+  pane.innerHTML = `<div class="overview-tools"><span class="overview-count" aria-live="polite"></span><button class="secondary" type="button" data-fit-overview>${t("overview_fit")}</button></div>
+    ${logistics?`<details class="overview-plants"><summary>${t("overview_plants")}</summary><div class="overview-plant-grid">${[1,2].map(n=>`<label>${t("plant")} №${n}<input data-plant-point="${n}" placeholder="41.3111, 69.2797" inputmode="text"></label>`).join("")}</div><p class="hint">${t("overview_plants_hint")}</p></details>`:""}
+    <div class="overview-legend">${["accepted","pending","rejected","cancelled"].map(s=>`<span class="status ${s}">${t(s)}</span>`).join("")}</div>
+    <div class="overview-grid"><div class="overview-map-wrap"><div class="overview-map" role="region" aria-label="${t("overview_objects")}"></div><p class="overview-map-status hint" role="status"></p></div>
+    <div class="overview-side"><div class="overview-detail"></div><div class="overview-objects"></div></div></div>`;
+  overviewController=bindOverview(pane,{t,mode,demo:mapPreview&&demo,plantPoints:overviewPlants,locale:locales[Number(language.value)],onOpen(number){
+    setOverview("journal");
+    const card=Array.from(document.querySelectorAll("details[data-order]")).find(el=>el.dataset.order===number);
+    if(card){card.open=true;card.scrollIntoView({block:"center",behavior:"smooth"});card.querySelector("summary")?.focus({preventScroll:true});}
+  }});
+  overviewController.update(overviewRows);
 }
 
 function populateEdit(row, setClientMode) {
@@ -1623,4 +1705,8 @@ function initializeTelegram(webApp) {
 }
 initializeTelegram(window.Telegram?.WebApp);
 app.innerHTML = `<p class="loading" role="status">${t("loading_workspace")}</p>`;
-load(true);
+if(mapPreview && !sessionStorage.getItem("sinoma-map-preview-started")){
+  sessionStorage.setItem("sinoma-map-preview-started","1");
+  demoApi("login",{invite:"manager1"}).then(()=>load(true)).catch(()=>load(true));
+}else load(true);
+
