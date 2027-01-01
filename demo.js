@@ -1,5 +1,6 @@
-const ordersKey = "sinoma-demo-orders-v1";
-const clientsKey = "sinoma-demo-clients-v1";
+const preview = new URLSearchParams(location.search).get("mapPreview") === "1";
+const ordersKey = preview ? "sinoma-map-preview-orders-v1" : "sinoma-demo-orders-v1";
+const clientsKey = preview ? "sinoma-map-preview-clients-v1" : "sinoma-demo-clients-v1";
 const roleKey = "sinoma-demo-role";
 const profiles = {
   manager1: {name: "Менеджер 1", role: "manager", plant: null},
@@ -15,6 +16,26 @@ function dateAfter(days) {
   const parts = Object.fromEntries(calendar.formatToParts(Date.now() + days * 86400000)
     .map(({type, value}) => [type, value]));
   return [parts.year, parts.month, parts.day].join("-");
+}
+
+function previewOrders() {
+  const examples = [
+    [1, "Жилой комплекс А", "Ахмад Югнаки 3/3", [41.351642,69.388846], 92, "accepted", "08:00", 1],
+    [1, "Склад Б", "Сергели", [41.237,69.23], 48, "pending", "09:30", 1],
+    [2, "Бизнес-центр В", "Навнихол 3", [41.344535,69.330321], 120, "accepted", "07:30", 1],
+    [2, "Жилой комплекс Г", "Мирзо-Улугбек", [41.335,69.345], 65, "pending", "11:00", 2],
+    [1, "Площадка Д", "Яккасарай", [41.291,69.251], 36, "rejected", "13:00", 2],
+    [2, "Объект Е", "Адрес уточняется", null, 24, "pending", "10:00", 3],
+  ];
+  const date = dateAfter(0);
+  return examples.map(([plant,project,address,p,volume,status,first_truck,day],i)=>({
+    number:"F0"+plant+"-"+date.slice(2)+"-"+(i+1),
+    plant, delivery:dateAfter(day), volume, status,
+    data:{plant, request_date:date, delivery:dateAfter(day), company:"Демо · Стройпроект", inn:"990000001",
+      contract:"no", project, address: p ? "Ташкент · "+address+" (учебный объект)" : address,
+      lat:p?.[0]??"",lon:p?.[1]??"",volume,grade:"M300", first_truck, interval:30,
+      method:"manual",pour_location:"Фундамент",slump:"12",contact:"Демо",phone:"",manager:"Менеджер 1",notes:"Учебная заявка"}
+  }));
 }
 
 function error(message, status = 400) {
@@ -99,6 +120,7 @@ export async function demoApi(path, data) {
   const role = sessionStorage.getItem(roleKey);
   if (!Object.hasOwn(profiles, role)) throw error("auth", 401);
   const user = profiles[role];
+  if(preview && localStorage.getItem(ordersKey)===null) localStorage.setItem(ordersKey,JSON.stringify(previewOrders()));
   const orders = JSON.parse(localStorage.getItem(ordersKey) || "[]");
   if (path === "state") return buildState(user, orders, await products());
   if (path === "clients") {
