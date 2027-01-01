@@ -24,6 +24,32 @@ function loadAsset(tag, attributes) {
   });
 }
 
+// Coordinate-only grid: no inferred roads or terrain. Visible under missing basemap tiles.
+function addCoordinateGrid(L,map) {
+  const Grid=L.GridLayer.extend({
+    createTile(coords) {
+      const canvas=document.createElement("canvas");
+      const size=this.getTileSize();
+      canvas.width=size.x; canvas.height=size.y;
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle="#edf3ef";ctx.fillRect(0,0,size.x,size.y);
+      ctx.strokeStyle="#c5d8d0";ctx.lineWidth=1;ctx.setLineDash([3,5]);
+      for(const offset of [0,64,128,192]){
+        ctx.beginPath();ctx.moveTo(offset,0);ctx.lineTo(offset,size.y);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,offset);ctx.lineTo(size.x,offset);ctx.stroke();
+      }
+      ctx.setLineDash([]);ctx.fillStyle="#66877a";ctx.font="10px system-ui";
+      const corner=map.unproject(L.point(coords.x*size.x,coords.y*size.y),coords.z);
+      const precision=Math.max(1,Math.min(5,Math.floor(coords.z/3)));
+      ctx.fillText(corner.lat.toFixed(precision)+"° N",6,14);
+      ctx.fillText(corner.lng.toFixed(precision)+"° E",6,27);
+      return canvas;
+    }
+  });
+  new Grid({pane:"tilePane",zIndex:0,maxZoom:19,opacity:1}).addTo(map);
+  L.control.scale({imperial:false,maxWidth:100}).addTo(map);
+}
+
 export function coordinates(lat, lon) {
   if ([lat, lon].some(value => value == null || String(value).trim() === "")) return null;
   const point = [Number(lat), Number(lon)];
@@ -134,7 +160,7 @@ export function bindOverview(root, {t, mode, demo, plantPoints, onOpen, onPlants
     for(const [id,point] of Object.entries(plantPoints)){
       if(!point)continue;
       const marker=window.L.circleMarker(point,{radius:12,color:"#fff",weight:3,fillColor:"#243d49",fillOpacity:1}).addTo(layer);
-      const label=el("span","",t("plant")+" №"+id+(demo?" · "+t("overview_sample"):""));
+      const label=el("span","",t("plant")+" №"+id);
       marker.bindTooltip(label,{permanent:true,direction:"top",offset:[0,-10]});bounds.push(point);
     }
     for(const row of current){
@@ -160,9 +186,10 @@ export function bindOverview(root, {t, mode, demo, plantPoints, onOpen, onPlants
     status.textContent=t("location_loading");
     loadMap().then(L=>{
       if(disposed||!root.isConnected)return;
-      map=L.map(mapBox,{maxZoom:19,preferCanvas:true}).setView(tashkent,11);
+      map=L.map(mapBox,{maxZoom:19}).setView(tashkent,11);
       layer=L.layerGroup().addTo(map);
       status.textContent="";
+      addCoordinateGrid(L,map);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map).on("tileerror",()=>{status.textContent=t("overview_tiles_error");});
       requestAnimationFrame(()=>{if(!disposed){map.invalidateSize();draw();}});
     }).catch(()=>{if(!disposed) status.textContent=t("location_map_error");});
@@ -387,6 +414,7 @@ export function bindLocation(form, t) {
       map = L.map(mapContainer, {maxZoom: 19});
       map.attributionControl.setPrefix('<a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>');
       map.setView(pending || tashkent, pending ? 17 : 12);
+      addCoordinateGrid(L,map);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
       }).addTo(map).on("tileerror", () => {

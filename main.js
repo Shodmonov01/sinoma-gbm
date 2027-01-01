@@ -20,6 +20,8 @@ const words = {
   overview_plants_hint: ["Широта, долгота. Линия на карте — по прямой; автомобильный маршрут открывается в Яндекс Картах.", "Кенглик, узунлик. Чизиқ тўғри масофани кўрсатади; йўл Яндекс Хариталарда очилади.", "纬度, 经度。地图显示直线；驾车路线在 Yandex 地图打开。"],
   overview_coordinate_error: ["Введите широту и долготу через запятую.", "Кенглик ва узунликни вергул билан киритинг.", "请输入逗号分隔的纬度和经度。"],
   overview_tiles_error: ["Фон карты недоступен. Точки и список остаются доступными.", "Харита фони мавжуд эмас. Нуқталар ва рўйхат ишлайди.", "底图不可用，点位和列表仍可用。"],
+  overview_summary: ["Показать сводку", "Жамланмани кўрсатиш", "显示汇总"],
+  overview_hide_summary: ["Скрыть сводку", "Жамланмани яшириш", "隐藏汇总"],
   manager_role: ["Менеджер", "Менежер", "经理"],
   permissions: ["Роль и права", "Вазифа ва ҳуқуқлар", "角色与权限"],
   defaults: ["Вернуть права роли", "Вазифа ҳуқуқларини тиклаш", "恢复角色默认权限"],
@@ -544,13 +546,13 @@ function render(preserve = false) {
     <div id="journal-view">
     <div class="page-heading"><div><h1 tabindex="-1">${t("journal")}</h1><p>${t("overview_hint")} · <span id="sync-time"></span></p></div>
       ${manager ? `<button type="button" class="primary-action" data-view="create"><span aria-hidden="true">+</span> ${t("create")}</button>` : ""}</div>
+    <div class="overview-toolbar"><div class="overview-switch" role="group" aria-label="${t("overview_objects")}">
+      ${[["journal","overview_journal"],["map","overview_objects"],["logistics","overview_logistics"]].map(([mode,key])=>`<button type="button" class="secondary" data-overview="${mode}">${t(key)}</button>`).join("")}
+    </div><button type="button" class="secondary overview-summary-toggle" hidden aria-expanded="false">${t("overview_summary")}</button></div>
+    ${mapPreview && demo ? `<p class="overview-demo-note">${t("overview_demo")}</p>` : ""}
     ${dashboardMarkup(dashboard, plants, locale)}
     <section class="journal" aria-labelledby="journal-title">
     <div class="panel-heading"><h2 id="journal-title">${t("order_list")}</h2><span id="order-count" class="record-count" aria-live="polite"></span></div>
-    <div class="overview-switch" role="group" aria-label="${t("overview_objects")}">
-      ${[["journal","overview_journal"],["map","overview_objects"],["logistics","overview_logistics"]].map(([mode,key])=>`<button type="button" class="secondary" data-overview="${mode}">${t(key)}</button>`).join("")}
-    </div>
-    ${mapPreview && demo ? `<p class="overview-demo-note">${t("overview_demo")}</p>` : ""}
     <form id="order-filters">${can("own") && can("others") ? `<div class="period scope"><button type="button" class="secondary" data-scope="">${t("all_orders")}</button><button type="button" class="secondary" data-scope="mine">${t("mine")}</button></div>` : ""}<input type="hidden" name="scope" value=""><div class="filter-main">
       <label class="search-label">${t("order_search")}<input name="find_orders" type="search" placeholder="${esc(t("search_placeholder"))}"></label>
       ${select("plant", plants.map(plant => [plant, `${t("plant")} №${plant}`]), "", "all_plants")}
@@ -1202,6 +1204,20 @@ function setOverview(mode) {
   const pane = document.querySelector("#overview-pane");
   if(!pane)return;
   const journal = mode === "journal";
+  const dashboard=document.querySelector("#journal-view .dashboard");
+  const summaryToggle=document.querySelector(".overview-summary-toggle");
+  if(dashboard)dashboard.hidden=!journal;
+  if(summaryToggle){
+    summaryToggle.hidden=journal||!dashboard;
+    summaryToggle.setAttribute("aria-expanded",String(journal));
+    summaryToggle.textContent=t("overview_summary");
+    summaryToggle.onclick=()=>{
+      dashboard.hidden=!dashboard.hidden;
+      summaryToggle.setAttribute("aria-expanded",String(!dashboard.hidden));
+      summaryToggle.textContent=t(dashboard.hidden?"overview_summary":"overview_hide_summary");
+      requestAnimationFrame(()=>overviewController?.resize());
+    };
+  }
   document.querySelector(".order-list").hidden = !journal;
   pane.hidden = journal;
   pane.replaceChildren();
