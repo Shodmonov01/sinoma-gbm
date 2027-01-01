@@ -366,6 +366,51 @@ button.day-tile:hover:not(:disabled) { background: var(--mint); }
 .rights-grid fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; }
 .rights-grid label { display: flex; align-items: center; gap: 10px; min-height: 39px; }
 .rights-grid input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.overview-switch { display:flex; flex-wrap:wrap; gap:5px; margin:0 18px 12px; padding:4px;background:#eaf0ee;border-radius:11px;width:max-content;max-width:calc(100% - 36px); }
+.overview-switch button.secondary { border:0; background:transparent; min-height:38px;padding:7px 13px;font-size:13px; }
+.overview-switch button[aria-pressed=true] { background:var(--surface);color:var(--accent);box-shadow:0 1px 5px #192a2920;font-weight:750; }
+.overview-demo-note { margin:0 18px 12px; color:var(--muted);font-size:12px; }
+#overview-pane { border-top:1px solid var(--line);padding:14px 18px 18px; }
+.overview-tools { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.overview-count { font-weight:700;color:var(--accent);font-size:13px; }
+.overview-legend { display:flex;gap:8px;flex-wrap:wrap;padding:8px 0 12px; }
+.overview-legend .status { font-size:11px; }
+.overview-grid { display:grid;grid-template-columns:minmax(0,1.45fr) minmax(260px,1fr);gap:14px; }
+.overview-map-wrap { min-width:0; position:relative; }
+.overview-map { width:100%;height:490px;isolation:isolate;border-radius:12px;background:repeating-linear-gradient(45deg,#eaf0ed,#eaf0ed 14px,#e4ece8 14px,#e4ece8 15px);border:1px solid var(--line); }
+.overview-map-status:not(:empty) { margin-top:7px; }
+.overview-side { min-width:0;display:flex;flex-direction:column;gap:10px;max-height:490px; }
+.overview-detail { border:1px solid #bad5cd;background:#f0f7f4;padding:13px;border-radius:12px;display:grid;gap:7px; }
+.overview-detail p { overflow-wrap:anywhere; }
+.overview-detail-head {display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
+.overview-detail-head strong {font-size:15px;}
+.overview-detail-head .status {flex-shrink:0;}
+.overview-detail-metric {font-weight:750;color:var(--accent);}
+.overview-detail-actions { display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap; }
+.overview-link {font-size:12px;line-height:1.4;}
+.overview-objects {display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:0;}
+button.overview-object {background:white;color:var(--ink);border:1px solid var(--line);width:100%;text-align:left;padding:11px;display:grid;gap:4px;border-radius:10px;min-height:72px;}
+button.overview-object:hover:not(:disabled),button.overview-object[aria-pressed=true] {background:var(--mint);border-color:var(--accent);}
+.overview-object-top {display:grid;grid-template-columns:9px minmax(0,1fr) auto;align-items:center;gap:7px;font-size:13px;}
+.overview-dot {width:8px;height:8px;border-radius:100%;}
+.overview-qty {white-space:nowrap;font-weight:750;font-variant-numeric:tabular-nums;}
+.overview-meta {font-size:11px;color:var(--muted);font-weight:500;overflow-wrap:anywhere;}
+.overview-plants {padding:10px 12px;margin-top:10px;border:1px solid var(--line);border-radius:10px;}
+.overview-plants summary {cursor:pointer;font-weight:650;color:var(--accent);}
+.overview-plant-grid {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;}
+@media(max-width:800px){
+  .overview-grid {grid-template-columns:1fr;}
+  .overview-map {height:clamp(280px,48dvh,480px);}
+  .overview-side {max-height:none;}
+  .overview-objects {max-height:300px;}
+}
+@media(max-width:570px){
+  .overview-switch {margin-inline:12px;max-width:calc(100% - 24px);width:auto;}
+  .overview-switch button.secondary {flex:1;padding:7px 5px;font-size:11px;min-width:0;}
+  #overview-pane {padding-inline:12px;}
+  .overview-demo-note {margin-inline:12px;}
+  .overview-plant-grid {grid-template-columns:1fr;}
+}
 #client-update { margin-top: 16px; align-items: end; }
 @media(max-width:480px) {
   .days { gap: 3px; }
@@ -389,4 +434,5 @@ button.day-tile:hover:not(:disabled) { background: var(--mint); }
 </header>
 <main><p id="notice" role="status"></p><div id="app"></div></main>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script type="module" src="/main.js?v=workflow1"></script>
+<script type="module" src="/main.js?v=map-preview1"></script>
+
