@@ -115,7 +115,11 @@ export function bindOverview(root, {t, mode, demo, plantPoints, onOpen, onPlants
     selected = number;
     renderList(); renderDetail(); draw();
     const row=current.find(r=>r.number===number), p=row&&pointFor(row);
-    if(focusMap&&map&&p) map.flyTo(p,Math.max(map.getZoom(),14),{duration:.45});
+    if(focusMap&&map&&p) {
+      const from=mode==="logistics"&&plantPoint(row.plant);
+      if(from) map.fitBounds([from,p],{padding:[48,48],maxZoom:15,animate:true,duration:.45});
+      else map.flyTo(p,Math.max(map.getZoom(),14),{duration:.45});
+    }
   }
   function renderList() {
     list.replaceChildren();
